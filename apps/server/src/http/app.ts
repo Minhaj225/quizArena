@@ -1,0 +1,80 @@
+import type { HealthResponse, ReadyResponse } from '@quizarena/shared';
+import cors from 'cors';
+import express, { type ErrorRequestHandler } from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import type { Config } from '../config.js';
+import type { Logger } from '../logger.js';
+import { corsOptions } from './cors.js';
+
+export type ReadinessProbe = { redis: () => Promise<boolean>; mongo: () => Promise<boolean> };
+
+const PROBE_TIMEOUT_MS = 2000;
+
+/** A probe that throws, or never answers, counts as down. */
+async function check(probe: () => Promise<boolean>): Promise<'ok' | 'down'> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<false>((resolve) => {
+    timer = setTimeout(resolve, PROBE_TIMEOUT_MS, false);
+  });
+  try {
+    return (await Promise.race([probe(), timeout])) ? 'ok' : 'down';
+  } catch {
+    return 'down';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createApp(deps: {
+  config: Config;
+  logger: Logger;
+  readiness: ReadinessProbe;
+}): express.Express {
+  const { config, logger, readiness } = deps;
+  const app = express();
+  app.set('trust proxy', config.trustProxy);
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Instance', config.instanceId);
+    next();
+  });
+  // Log lines carry `instance` through the logger's base fields.
+  app.use(pinoHttp({ logger }));
+  app.use(helmet());
+  app.use(cors(corsOptions(config.corsOrigins)));
+
+  app.get('/health', (_req, res) => {
+    const body: HealthResponse = {
+      status: 'ok',
+      instance: config.instanceId,
+      version: config.gitSha,
+    };
+    res.json(body);
+  });
+
+  app.get('/ready', async (_req, res) => {
+    const [redis, mongo] = await Promise.all([check(readiness.redis), check(readiness.mongo)]);
+    const ready = redis === 'ok' && mongo === 'ok';
+    const body: ReadyResponse = {
+      status: ready ? 'ready' : 'not_ready',
+      redis,
+      mongo,
+      instance: config.instanceId,
+    };
+    res.status(ready ? 200 : 503).json(body);
+  });
+
+  app.use((_req, res) => {
+    res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'Route not found' });
+  });
+
+  const onError: ErrorRequestHandler = (err, req, res, next) => {
+    req.log.error({ err }, 'unhandled request error');
+    if (res.headersSent) return next(err);
+    res.status(500).json({ ok: false, code: 'INTERNAL', message: 'Internal server error' });
+  };
+  app.use(onError);
+
+  return app;
+}
