@@ -295,12 +295,24 @@ Part B, the role GitHub will assume:
 
 Why `GetAuthorizationToken` has `Resource: "*"`: that action isn't tied to a repository (it logs into the whole registry); everything else is limited to one repo.
 
-**Check it worked:** role → **Trust relationships** tab shows a condition like:
-```json
-"StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-"StringLike":   { "token.actions.githubusercontent.com:sub": "repo:<gh-user>/quizarena:ref:refs/heads/main" }
+9. **Fix the trust policy's `sub` for a new repository.** Repositories created after 15 July 2026 identify themselves with numeric IDs as well as names ([GitHub changelog](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens)): `repo:<gh-user>@<OWNER_ID>/quizarena@<REPO_ID>:ref:refs/heads/main`. The name-only value the console just generated will **not** match. The repo must exist on GitHub first. Get the two IDs:
+
+🖥️ **My laptop (Fedora)**
+```bash
+curl -s https://api.github.com/repos/<gh-user>/quizarena | jq -r '"OWNER_ID=\(.owner.id)  REPO_ID=\(.id)"'
 ```
-Only `main` on your repo can assume it — a fork or a PR branch can't push images. Copy the role **ARN** (`arn:aws:iam::<ACCOUNT_ID>:role/github-actions-ecr-push`).
+Then: role → **Trust relationships** → **Edit trust policy** → replace the whole `Condition` block with (fill in the three placeholders) → **Update policy**:
+```json
+"Condition": {
+  "StringEquals": {
+    "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+    "token.actions.githubusercontent.com:sub": "repo:<gh-user>@<OWNER_ID>/quizarena@<REPO_ID>:ref:refs/heads/main"
+  }
+}
+```
+`<gh-user>` is case-sensitive: write it exactly as GitHub shows it.
+
+**Check it worked:** the **Trust relationships** tab shows the condition above. Only `main` on your repo can assume the role — a fork or a PR branch can't push images, and a deleted-and-recreated repo with the same name can't either (its IDs differ). If the workflow later fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, open **CloudTrail → Event history**, filter by event name `AssumeRoleWithWebIdentity`, and compare the event's `userName` (the `sub` GitHub actually sent) with your policy. Copy the role **ARN** (`arn:aws:iam::<ACCOUNT_ID>:role/github-actions-ecr-push`).
 
 ### 2.4 Tell the workflow about the role
 
@@ -316,7 +328,7 @@ These are **variables, not secrets** — none of them grants access by itself.
 
 ### 2.5 First image
 
-**Do it:** push to `main` (or re-run the latest `release` workflow: **Actions → release → Run workflow**).
+**Do it:** push to `main`, or run the workflow by hand: **Actions → release → Run workflow** (on `main`). It runs automatically only after a successful `CI` run for a push to your repository. Because tags are immutable, running it again for a commit that already has an image fails at the push step; that is expected.
 
 **Check it worked**
 - GitHub → **Actions** → the `release` run is green; the log of the "Configure AWS credentials" step shows it assumed `github-actions-ecr-push`.
@@ -1179,7 +1191,7 @@ Do this **before ~2027-06-19** (or decide to upgrade to the Paid plan instead).
 2. **Why Graviton (arm64)?** Cheaper per vCPU, covered by the T4g free trial. Consequence: images must be built for arm64 — done natively on GitHub's arm runners, which also avoids slow QEMU emulation.
 3. **What is the Socket.io Redis adapter doing?** Each replica only knows its own sockets. When server-1 emits to room `game:42`, the adapter publishes it on Redis pub/sub; server-2 receives it and delivers it to its own sockets in that room.
 4. **Why WebSocket-only, no sticky sessions?** Long-polling needs every request of a session on the same replica; WebSocket is one long connection that stays on one replica naturally. Trade-off: no fallback for networks that block WebSockets.
-5. **How does GitHub push to ECR without keys?** OIDC: GitHub signs a short-lived token saying which repo/branch is running; IAM trusts GitHub's identity provider and a role whose trust policy only allows `repo:<me>/quizarena:ref:refs/heads/main`; STS returns temporary credentials. Nothing secret is stored in GitHub.
+5. **How does GitHub push to ECR without keys?** OIDC: GitHub signs a short-lived token saying which repo/branch is running; IAM trusts GitHub's identity provider and a role whose trust policy only allows `repo:<me>@<owner-id>/quizarena@<repo-id>:ref:refs/heads/main`; STS returns temporary credentials. Nothing secret is stored in GitHub.
 6. **How does the server pull from ECR without keys?** An instance role; the credential helper gets temporary credentials from the instance metadata service (IMDSv2, token-protected against SSRF).
 7. **Why an Elastic IP, and what does it cost?** Stable address for DNS across stop/start; since 2024 every public IPv4 costs $0.005/hour, attached or not.
 8. **How does HTTPS work here?** Caddy answers Let's Encrypt's HTTP-01 challenge on port 80, stores the cert in a volume, renews ~30 days before the 90-day expiry. I tested with the staging CA first to avoid rate limits.
