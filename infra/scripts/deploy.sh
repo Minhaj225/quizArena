@@ -5,6 +5,11 @@ set -euo pipefail
 # On the server this script sits next to .env; in the repo it is one level below (infra/scripts).
 cd "$(dirname "${BASH_SOURCE[0]}")"
 [[ -f .env ]] || cd ..
+# The repo names the file docker-compose.prod.yml; without this, compose would walk up to the
+# development docker-compose.yml.
+if [[ -z ${COMPOSE_FILE:-} && -f docker-compose.prod.yml ]]; then
+  export COMPOSE_FILE=docker-compose.prod.yml
+fi
 
 SERVICES=(server-1 server-2)
 TIMEOUT_SECONDS=60

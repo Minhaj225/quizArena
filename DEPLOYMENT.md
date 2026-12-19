@@ -872,7 +872,7 @@ The full Socket.io round trip with `time:sync` is checked from the real frontend
 
 **Do it** (https://vercel.com, signed in with GitHub):
 1. **Add New… → Project** → **Import** `<gh-user>/quizarena` (grant Vercel access to the repo if asked).
-2. **Framework Preset:** Vite. **Root Directory:** `apps/web` (click **Edit**). Leave build/output defaults — `apps/web/vercel.json` in the repo sets the SPA rewrite so deep links like `/play/123456` don't 404.
+2. **Framework Preset:** Vite. **Root Directory:** `apps/web` (click **Edit**). Leave build/output defaults (Node.js is pinned to 24.x by `engines` in `apps/web/package.json`, which overrides Vercel's newer default) — `apps/web/vercel.json` in the repo sets the SPA rewrite so deep links like `/play/123456` don't 404.
 3. **Environment Variables** (all environments):
 
 | Name | Value |
@@ -974,7 +974,9 @@ ssh quizarena 'cd /opt/quizarena && docker compose logs -f --no-log-prefix serve
 
 ☁️ **EC2 server**
 ```bash
-docker compose restart server-1          # one replica (players on it reconnect to server-2)
+docker compose restart server-1          # one replica (its sockets reconnect, to either replica: it is back within a second)
+docker compose stop server-1             # to see failover: sockets move to server-2 …
+docker compose start server-1            # … then bring it back
 docker compose restart                   # everything (brief downtime)
 docker compose down && docker compose up -d   # full recreate (volumes kept)
 sudo reboot                              # whole machine; containers come back (restart: unless-stopped)
@@ -1130,6 +1132,7 @@ Write in the README's "Measured results" table, for each run: date, target (loca
 
 **(6) CORS or cookie errors in the browser**
 - Console: `blocked by CORS policy: No 'Access-Control-Allow-Origin'` → server `CORS_ORIGIN` must be **exactly** `https://app.example.com` (scheme, no trailing slash). Fix `.env` → `docker compose up -d server-1 server-2`.
+- The same setting guards WebSockets: a page whose origin isn't in `CORS_ORIGIN` (or the API's own hostname) is refused during the handshake, and the status page stays on **Reconnecting…**.
 - `…credentials mode is 'include'… must not be '*'` → origin must be explicit (it is, from env) and `credentials: true`.
 - Logged in but every request is 401 → cookies not stored: check `COOKIE_SECURE=true` and that you're on `https://app.example.com`, **not** the `*.vercel.app` URL (previews can't log in by design, PLAN.md D10).
 - Diagnose with 🖥️ the `curl -si -H 'Origin: …'` commands in §8.3.

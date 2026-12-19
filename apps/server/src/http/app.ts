@@ -11,6 +11,8 @@ export type ReadinessProbe = { redis: () => Promise<boolean>; mongo: () => Promi
 
 const PROBE_TIMEOUT_MS = 2000;
 
+const REDACTED = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
+
 /** A probe that throws, or never answers, counts as down. */
 async function check(probe: () => Promise<boolean>): Promise<'ok' | 'down'> {
   let timer: NodeJS.Timeout | undefined;
@@ -40,7 +42,13 @@ export function createApp(deps: {
     next();
   });
   // Log lines carry `instance` through the logger's base fields.
-  app.use(pinoHttp({ logger }));
+  app.use(
+    pinoHttp({
+      logger: logger.child({}, { redact: REDACTED }),
+      // Caddy and Docker poll /health every few seconds; that would crowd out the rotated logs.
+      autoLogging: { ignore: (req) => req.url === '/health' },
+    }),
+  );
   app.use(helmet());
   app.use(cors(corsOptions(config.corsOrigins)));
 

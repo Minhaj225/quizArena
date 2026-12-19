@@ -77,6 +77,34 @@ describe('/play', () => {
     expect(res).toMatchObject({ ok: false, code: 'BAD_REQUEST' });
   });
 
+  it.each([
+    ['no payload', []],
+    ['an extra argument', [{ t0: 1 }, 'extra']],
+  ])('answers time:sync with %s with BAD_REQUEST', async (_name, args) => {
+    const socket = client(a);
+    await connected(socket);
+    const raw = socket.timeout(2000) as unknown as {
+      emitWithAck: (event: string, ...args: unknown[]) => Promise<unknown>;
+    };
+    await expect(raw.emitWithAck('time:sync', ...args)).resolves.toMatchObject({
+      ok: false,
+      code: 'BAD_REQUEST',
+    });
+  });
+
+  it('refuses a browser on another origin', async () => {
+    const socket = client(a, { extraHeaders: { origin: 'https://evil.test' } });
+    await expect(connectError(socket)).resolves.toBeInstanceOf(Error);
+    expect(socket.connected).toBe(false);
+  });
+
+  it('accepts the configured origin and the API own origin', async () => {
+    const own = a.url; // the raw WebSocket check in DEPLOYMENT.md §7.3 runs from the API itself
+    for (const origin of ['http://localhost:5173', own]) {
+      await connected(client(a, { extraHeaders: { origin } }));
+    }
+  });
+
   it('survives an emit without an ack callback', async () => {
     const socket = client(a);
     await connected(socket);

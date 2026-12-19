@@ -595,7 +595,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 - [ ] [ME] DEPLOYMENT.md §3–§8: EC2, server setup, DNS + Caddy HTTPS, Atlas, first deploy, Vercel + custom domain.
 
 **Acceptance:** `https://<eip-with-dashes>.sslip.io/health` returns 200 with a valid Let's Encrypt cert; the Vercel production URL shows a WSS round trip to production and alternates `server-1`/`server-2` across reloads; CI green on `main`; image in ECR tagged with the commit SHA.
-**Demo:** open the site on your phone over mobile data → round trip works → `docker compose restart server-1` on EC2 → page reconnects to `server-2`.
+**Demo:** open the site on your phone over mobile data → round trip works → `docker compose stop server-1` on EC2 → page reconnects to `server-2` → `docker compose start server-1`.
 
 ### Phase 2 — Auth and quiz editor (Days 4–5: Tue 22 – Wed 23 Dec)
 

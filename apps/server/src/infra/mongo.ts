@@ -1,9 +1,15 @@
 import mongoose from 'mongoose';
 import type { Logger } from '../logger.js';
 
+let listening = false;
+
 export async function connectMongo(uri: string, logger: Logger): Promise<typeof mongoose> {
-  mongoose.connection.on('disconnected', () => logger.warn('mongo disconnected'));
-  mongoose.connection.on('reconnected', () => logger.info('mongo reconnected'));
+  // Once: a failed first connection is retried by calling this again.
+  if (!listening) {
+    listening = true;
+    mongoose.connection.on('disconnected', () => logger.warn('mongo disconnected'));
+    mongoose.connection.on('reconnected', () => logger.info('mongo reconnected'));
+  }
   await mongoose.connect(uri, { maxPoolSize: 10, serverSelectionTimeoutMS: 5000 });
   return mongoose;
 }
