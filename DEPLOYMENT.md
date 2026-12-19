@@ -3,7 +3,9 @@
 > **Who this is for:** you, deploying to AWS for the first time, from Fedora Linux, by hand.
 > **Rules this guide follows:** AWS steps use the **AWS Management Console in the browser**. No AWS CLI on your laptop. Your laptop terminal is only for `ssh`/`scp`, Docker, git and pnpm. The server never gets AWS access keys.
 >
-> Written 2026-12-19. AWS moves buttons around now and then; if a screen looks different, the **field names** usually stay the same. Search the console's top search bar for the service name.
+> Written 2026-12-19. **Until you buy your domain, follow §5.0 (sslip.io) instead of §5.1 and skip §8.2.**
+>
+>  AWS moves buttons around now and then; if a screen looks different, the **field names** usually stay the same. Search the console's top search bar for the service name.
 >
 > Throughout: replace `example.com` with your domain, `<gh-user>` with your GitHub username, `<ACCOUNT_ID>` with your 12-digit AWS account ID, `<EIP>` with your Elastic IP.
 
@@ -590,6 +592,16 @@ sudo chown ubuntu:ubuntu /opt/quizarena
 
 ## 5. Domain and HTTPS
 
+### 5.0 Before you own a domain: use sslip.io (interim)
+
+**What & why:** sslip.io is a free DNS service: any name like `13-233-45-67.sslip.io` resolves to `13.233.45.67`. No account, no setup — it's a real hostname, so Caddy can get a real certificate (PLAN.md D10 interim). Your API hostname is your Elastic IP with dots replaced by dashes.
+
+**Do it:** nothing to create. In §5.2 set `API_DOMAIN=<eip-with-dashes>.sslip.io`, `CORS_ORIGIN=https://<your-project>.vercel.app` (the production URL from §8.1 — fill it in after §8.1 and run `docker compose up -d server-1 server-2`), `APP_URL` the same, and `COOKIE_SAMESITE=none`. Wherever this guide says `api.example.com`, use the sslip.io name; skip §5.1 and §8.2 until you buy the domain.
+
+**Check it worked** 🖥️ **My laptop (Fedora)** `dig +short <eip-with-dashes>.sslip.io` → `<EIP>`.
+
+**Switching to your own domain later** (≈ 1 hour, before the real-user session): do §5.1 (A record `api`) → on the server set `API_DOMAIN=api.example.com`, `CORS_ORIGIN`/`APP_URL=https://app.example.com`, `COOKIE_SAMESITE=lax` → `docker compose up -d` (Caddy gets the new certificate automatically; watch `docker compose logs caddy`) → §8.2 (Vercel domain) → update Vercel env `VITE_API_URL`/`VITE_SOCKET_URL` to `https://api.example.com` and **redeploy** → §6b domain verification in Resend → check login in Safari/iPhone. Hosts will have to log in again once (old cookies belonged to the old hostname).
+
 ### 5.1 Point `api.example.com` at the server
 
 **What & why:** Caddy can only get a Let's Encrypt certificate for a real hostname that resolves to this server. We create one DNS **A record**.
@@ -645,6 +657,7 @@ ACCESS_TOKEN_TTL=15m
 REFRESH_TOKEN_TTL=7d
 CORS_ORIGIN=https://app.example.com
 COOKIE_SECURE=true
+COOKIE_SAMESITE=none            # 'lax' once on your own domain (§5.0)
 APP_URL=https://app.example.com
 RESEND_API_KEY=
 EMAIL_FROM=QuizArena <reports@example.com>

@@ -1,6 +1,6 @@
 # QuizArena — Project Plan
 
-> Status: **DRAFT, awaiting approval.** Every decision record below is `PROPOSED - awaiting approval` unless it says otherwise. No application code is written until you approve.
+> Status: **APPROVED 2026-12-19.** All decisions D1–D22 approved in chat on 2026-12-19 (D10 with the interim-hostname amendment). Phase 1 in progress.
 >
 > Written 2026-12-19. Prices and versions were checked on that date (sources inline).
 
@@ -13,7 +13,7 @@
 | Build window | 2026-12-19 → **2026-12-29** (10 days, ~6 h/day ≈ 60 h of your time) |
 | Audience | 10–20 real users (friends/classmates). 500 players only as a **synthetic load test** |
 | AWS account | Created **2026-12-19**, Free plan. Plan ends and the **account closes on ~2027-06-19** (6 months) or earlier if credits run out |
-| Domain | You will buy a cheap domain. Placeholder used everywhere: `example.com` → frontend `app.example.com`, API `api.example.com` |
+| Domain | You will buy a cheap domain **before the real-user session (Day 9–10)**. Until then: API at `<eip-with-dashes>.sslip.io`, frontend at `*.vercel.app` (see D10 interim). Placeholder used everywhere: `example.com` → `app.example.com`, `api.example.com` |
 | GitHub | Public repo, created later. Placeholder `<gh-user>/quizarena` |
 | Budget | ≤ $25/month; expected **≈ $5–6/month** (see DEPLOYMENT.md §0) |
 | ML / LLM features | None |
@@ -115,7 +115,7 @@ sequenceDiagram
 
 Each record: context → options → trade-offs → recommendation → status.
 
-### D1. Monorepo layout and type sharing — PROPOSED - awaiting approval
+### D1. Monorepo layout and type sharing — APPROVED 2026-12-19
 
 **Options:** (a) pnpm workspaces, `packages/shared` compiled to `dist` with `tsc -b` project references; (b) pnpm workspaces, `packages/shared` consumed **as TypeScript source** (package `exports` points at `src/index.ts`; Vite and `tsx`/`tsup` compile it); (c) Turborepo/Nx on top.
 
@@ -144,7 +144,7 @@ quizarena/
 
 `packages/shared` exports: zod schemas (`QuizSchema`, `QuestionSchema`, `JoinPayload`, `AnswerPayload` …), inferred types, a typed socket contract (`ClientToServerEvents`, `ServerToClientEvents` interfaces used by both `Server<…>` and `Socket<…>`), error codes, `PROTOCOL_VERSION`, and the pure `computeScore()` function (so the projector can show "how scoring works" with the exact same code, and unit tests cover one implementation; the Lua script mirrors it and a test asserts they agree).
 
-### D2. Runtime and library versions — PROPOSED - awaiting approval
+### D2. Runtime and library versions — APPROVED 2026-12-19
 
 Checked against the npm registry and nodejs.org on 2026-12-19.
 
@@ -177,7 +177,7 @@ Checked against the npm registry and nodejs.org on 2026-12-19.
 | Nickname filter | `obscenity` | Handles leetspeak variants. |
 | QR code | `qrcode.react` | |
 
-### D3. Game clock and state machine — PROPOSED - awaiting approval
+### D3. Game clock and state machine — APPROVED 2026-12-19
 
 **State machine (per game, stored in Redis hash `g:{id}:state`):**
 
@@ -210,7 +210,7 @@ Every transition is a **Lua script with a compare-and-set** on `(phase, qIndex)`
 
 **Replica restart mid-game:** all state is in Redis, timers are BullMQ jobs, Socket.io clients auto-reconnect (Caddy routes them to the healthy replica), and players send `player:rejoin` with their token. The host's control view reconnects with its cookie and calls `host:attach` to get a fresh snapshot. Nothing is in a single replica's memory except open socket handles.
 
-### D4. Socket event protocol and room design — PROPOSED - awaiting approval
+### D4. Socket event protocol and room design — APPROVED 2026-12-19
 
 - **Namespaces:** `/host` (requires host access-token cookie in the handshake; used by both host control and projector views) and `/play` (no auth; join token flow). Separate namespaces keep auth middleware simple and stop players from ever calling host events.
 - **Rooms:** `game:{id}` (everyone), `game:{id}:hosts`, `game:{id}:players`, `player:{playerId}` (one player's sockets, so a personal result reaches them on whichever replica they're on).
@@ -221,7 +221,7 @@ Every transition is a **Lua script with a compare-and-set** on `(phase, qIndex)`
 
 Full event table: §3.3.
 
-### D5. Scoring formula and tie-breaking — PROPOSED - awaiting approval
+### D5. Scoring formula and tie-breaking — APPROVED 2026-12-19
 
 ```
 if wrong or no answer:  points = 0, streak = 0
@@ -240,7 +240,7 @@ responseMs = answerReceivedAt(Redis TIME) - startsAt
   Max points ~10⁶ → max zscore ~10¹⁵, inside the 2⁵³ exact-integer range of a double. A unit test asserts this.
 - Formula lives in `packages/shared/scoring.ts`, mirrored in the Lua answer script; a property test runs both on random inputs and asserts identical output.
 
-### D6. Redis key design, persistence and memory — PROPOSED - awaiting approval
+### D6. Redis key design, persistence and memory — APPROVED 2026-12-19
 
 Hash tags `{id}` keep a game's keys together (harmless on a single node, correct if ever moved to Redis Cluster, and required because Lua scripts must touch only declared keys).
 
@@ -276,7 +276,7 @@ Wrong answers also reset the streak at reveal time for players who didn't answer
 - `requirepass` from env, Redis not published on the host (Compose internal network only).
 - No scheduled RDB backups (cut). Results live in Atlas once a game ends; live state is disposable.
 
-### D7. MongoDB schemas, indexes, embed vs reference — PROPOSED - awaiting approval
+### D7. MongoDB schemas, indexes, embed vs reference — APPROVED 2026-12-19
 
 Only REST, game-start and game-end touch Atlas; nothing in the live answer path does. That keeps us far below the free cluster's 100 ops/sec ([Atlas free cluster limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/): 512 MB storage, 100 ops/s, 500 connections).
 
@@ -300,7 +300,7 @@ PlayerResult{ _id, gameId, playerId, nickname, finalScore, rank, correctCount,
 - **Separate `PlayerResult` collection** (reference by `gameId`): lets the CSV export stream with a cursor and keeps GameSession small; written with one `insertMany` (1 operation regardless of player count).
 - Indexes: `User.email` unique · `Quiz {ownerId:1, updatedAt:-1}` · `GameSession {hostId:1, endedAt:-1}` · `PlayerResult {gameId:1, rank:1}` · `RefreshToken.tokenHash` unique · `RefreshToken.expiresAt` TTL.
 
-### D8. End-of-game persistence and BullMQ jobs — PROPOSED - awaiting approval
+### D8. End-of-game persistence and BullMQ jobs — APPROVED 2026-12-19
 
 Every replica runs a worker for each queue (2 workers per queue total — this also proves the jobs are safe to run anywhere).
 
@@ -312,7 +312,7 @@ Every replica runs a worker for each queue (2 workers per queue total — this a
 
 BullMQ ignores a second `add` with the same jobId while the job exists, so double triggers collapse at enqueue time too. `removeOnComplete: {age: 86400}`, `removeOnFail: {age: 7*86400}`. Failed jobs are visible in `/metrics` (queue counts).
 
-### D9. Host auth and player rejoin tokens — PROPOSED - awaiting approval
+### D9. Host auth and player rejoin tokens — APPROVED 2026-12-19
 
 **Host:**
 - Register/login → `argon2id` password check → issue **access JWT (15 min)** and **refresh token (7 days)**, both `httpOnly; Secure; SameSite=Lax` cookies. The access cookie has `Path=/`; the refresh cookie has `Path=/api/auth` so it's only sent to auth endpoints.
@@ -330,7 +330,7 @@ BullMQ ignores a second `add` with the same jobId while the job exists, so doubl
 
 **Who sees what:** results, analytics, CSV and the email report are host-only. Players see their own score/rank live and the podium at the end; there's no player-facing results page.
 
-### D10. Cross-site cookie / CORS setup — PROPOSED - awaiting approval
+### D10. Cross-site cookie / CORS setup — APPROVED 2026-12-19
 
 **Options:**
 | | (a) `SameSite=None; Secure` cookies across `vercel.app` ↔ API host | (b) access token in memory + refresh cookie (still cross-site) | (c) **custom domain: `app.example.com` (Vercel) + `api.example.com` (EC2)** |
@@ -341,9 +341,11 @@ BullMQ ignores a second `add` with the same jobId while the job exists, so doubl
 
 Free subdomains don't help: `vercel.app` and `duckdns.org` are both on the Public Suffix List, so each subdomain counts as its own site.
 
-**Recommendation: (c)** — you've decided to buy a domain. Cookies are host-only on `api.example.com` (no `Domain` attribute → not sent to other subdomains), `SameSite=Lax`. CORS on the server: `origin: https://app.example.com` (exact match, from env), `credentials: true`, methods `GET,POST,PATCH,DELETE`. Socket.io gets the same `cors` options. Vercel preview deployments (`*.vercel.app`) **cannot** log in — that's acceptable; previews are for UI review and the e2e test runs against local servers in CI.
+**Interim, until the domain is bought (approved 2026-12-19):** API at `<eip-with-dashes>.sslip.io` (free wildcard DNS that maps the name to the IP; Caddy gets a normal Let's Encrypt certificate for it), frontend at the Vercel production URL. Cookies use `SameSite=None; Secure` (env `COOKIE_SAMESITE=none`). Known limits during this period: host login fails in Safari/iOS (third-party cookies blocked), Resend can only email your own address. Players are unaffected (no cookies). Everything that differs is env/config (`COOKIE_SAMESITE`, `CORS_ORIGIN`, `API_DOMAIN`, `VITE_*`), so switching is a config change, not a code change. If sslip.io ever fails to issue a certificate (shared rate limits), fall back to a free DuckDNS subdomain.
 
-### D11. Sticky sessions vs WebSocket-only transport — PROPOSED - awaiting approval
+**Final: (c)** — you'll buy a domain before the real-user session. Cookies are host-only on `api.example.com` (no `Domain` attribute → not sent to other subdomains), `SameSite=Lax`. CORS on the server: `origin: https://app.example.com` (exact match, from env), `credentials: true`, methods `GET,POST,PATCH,DELETE`. Socket.io gets the same `cors` options. Vercel preview deployments (`*.vercel.app`) **cannot** log in — that's acceptable; previews are for UI review and the e2e test runs against local servers in CI.
+
+### D11. Sticky sessions vs WebSocket-only transport — APPROVED 2026-12-19
 
 Socket.io's default starts with HTTP long-polling and then upgrades. Long-polling sends several HTTP requests per session, and **all must hit the same replica** — so with 2 replicas you either need sticky sessions or no polling.
 
@@ -357,7 +359,7 @@ Socket.io's default starts with HTTP long-polling and then upgrades. Long-pollin
 
 **Recommendation: (b) WebSocket-only, no stickiness**, Caddy `lb_policy least_conn` with active health checks on `/health`. WSS over 443 passes nearly every mobile carrier and campus network; documented as a known limitation. The Redis adapter handles cross-replica broadcasts. We use the classic `@socket.io/redis-adapter` (pub/sub; mature, v8) rather than the streams adapter (v0.3, younger); we don't need Socket.io's built-in connection-state recovery because our own rejoin token restores state from Redis.
 
-### D12. Frontend state split — PROPOSED - awaiting approval
+### D12. Frontend state split — APPROVED 2026-12-19
 
 | State | Where | Why |
 |---|---|---|
@@ -370,17 +372,17 @@ Socket.io's default starts with HTTP long-polling and then upgrades. Long-pollin
 
 Player pages never touch RTK Query except `GET /api/rooms/:code` (room exists / locked check).
 
-### D13. Quiz image storage — PROPOSED - awaiting approval (deferred)
+### D13. Quiz image storage — APPROVED 2026-12-19 (deferred)
 
 **Decision: no images in the MVP** (Scope B). If added later as stretch: S3 bucket in ap-south-1 with presigned PUT uploads from the browser (`POST /api/uploads/presign` returns a 5-minute URL, max 1 MB, `image/webp|jpeg|png`), served via the S3 URL. Cost at this scale: S3 Standard ≈ $0.025/GB-month + requests — effectively cents. Free alternative: Cloudinary free plan. Schema keeps an optional `imageUrl` field on Question now so adding it later needs no migration.
 
-### D14. Email provider for the host report — PROPOSED - awaiting approval
+### D14. Email provider for the host report — APPROVED 2026-12-19
 
 **Options:** Resend (free: 3,000 emails/month, 100/day, 3 domains — [Resend pricing](https://resend.com/docs/knowledge-base/what-is-resend-pricing)); Amazon SES (needs sandbox exit approval, and the Free plan limits which services are usable); Brevo/Mailgun free tiers.
 
 **Recommendation: Resend** with your domain verified (adds DKIM/SPF DNS records at your registrar). Simple HTTP API, idempotency keys, generous free tier for 10–20 users. The report: game summary, top 10, hardest question, per-question accuracy table, link to the results page, CSV attached.
 
-### D15. Docker image design — PROPOSED - awaiting approval
+### D15. Docker image design — APPROVED 2026-12-19
 
 - One image: `quizarena-server` (the web app is built by Vercel, not Docker).
 - **Multi-stage:** `deps` (pnpm fetch with lockfile, cached) → `build` (`tsup` bundles `apps/server` + `packages/shared` into `dist/`) → `runtime` from `node:24-slim` with `pnpm deploy --prod` output only.
@@ -389,7 +391,7 @@ Player pages never touch RTK Query except `GET /api/rooms/:code` (room exists / 
 - **Size target:** ≤ 200 MB uncompressed (slim base ≈ 75 MB + prod deps). Alpine would be smaller but musl + native modules is a common source of pain; slim is the boring choice.
 - `HEALTHCHECK` hitting `/health`. `.dockerignore` excludes `node_modules`, `.env*`, tests, `apps/web`.
 
-### D16. CI/CD flow — PROPOSED - awaiting approval
+### D16. CI/CD flow — APPROVED 2026-12-19
 
 | Trigger | Workflow | Steps |
 |---|---|---|
@@ -401,7 +403,7 @@ Player pages never touch RTK Query except `GET /api/rooms/:code` (room exists / 
 
 No automatic deploy to EC2 on purpose: you want to do and explain every production step; it also means no SSH key or AWS deploy permission lives in GitHub.
 
-### D17. Testing and load-testing strategy — PROPOSED - awaiting approval
+### D17. Testing and load-testing strategy — APPROVED 2026-12-19
 
 | Layer | Tool | What |
 |---|---|---|
@@ -423,7 +425,7 @@ No automatic deploy to EC2 on purpose: you want to do and explain every producti
 - If 500 doesn't hold on t4g.small, we report the highest level that does, and what saturated. No invented numbers.
 - **Replica-restart test:** during a 100-player run, `docker compose restart server-1`; pass = game finishes, no player loses score, zero accepted-after-close answers (checked by a post-game verifier script that compares every stored `receivedAt` with `endsAt`).
 
-### D18. Server OS — PROPOSED - awaiting approval
+### D18. Server OS — APPROVED 2026-12-19
 
 | | Ubuntu Server 24.04 LTS (arm64) | Amazon Linux 2023 (arm64) |
 |---|---|---|
@@ -435,21 +437,21 @@ No automatic deploy to EC2 on purpose: you want to do and explain every producti
 
 **Recommendation: Ubuntu 24.04 LTS** — fewer hand-made steps, automatic security patches, Docker straight from Docker. (24.04 over 26.04: more tutorials and answers online for when something breaks.)
 
-### D19. Daily-use AWS identity — PROPOSED - awaiting approval
+### D19. Daily-use AWS identity — APPROVED 2026-12-19
 
 **Flag vs. the brief:** the brief allows "IAM admin user / Identity Center user". **Don't enable IAM Identity Center** with an organization instance: it creates an AWS Organization, and per [AWS's Free plan docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) a Free plan account **automatically upgrades to the Paid plan if it joins AWS Organizations**. **Recommendation:** an IAM user `admin-<you>` with `AdministratorAccess`, console access only (no access keys), MFA required. Root is locked away with MFA.
 
-### D20. ECR authentication on EC2 — PROPOSED - awaiting approval
+### D20. ECR authentication on EC2 — APPROVED 2026-12-19
 
 **Options:** (a) `aws ecr get-login-password | docker login` on the server (needs AWS CLI; token expires after 12 h so every deploy re-logs in); (b) **`amazon-ecr-credential-helper`** configured in `~/.docker/config.json` (`"credHelpers": {"<acct>.dkr.ecr.ap-south-1.amazonaws.com": "ecr-login"}`) — Docker fetches fresh credentials from the instance role on every pull.
 
 **Recommendation: (b).** No AWS CLI anywhere, no expiring login, no stored keys. Instance role uses the AWS managed policy `AmazonEC2ContainerRegistryPullOnly`.
 
-### D21. Registrar and DNS — PROPOSED - awaiting approval
+### D21. Registrar and DNS — APPROVED 2026-12-19
 
 Buy the domain at **Porkbun or Cloudflare Registrar** (at-cost pricing, free DNS, free WHOIS privacy) and keep DNS there. **Not Route 53:** a hosted zone costs $0.50/month and domain registration isn't something credits reliably cover. Records: `A api → <Elastic IP>`, `CNAME app → (value Vercel shows)`, plus Resend's DKIM/SPF records. Cloudflare users: keep the `api` record **DNS-only (grey cloud)** so Caddy can get its certificate and WebSockets go straight to EC2.
 
-### D22. Memory plan for 2 GB — PROPOSED - awaiting approval
+### D22. Memory plan for 2 GB — APPROVED 2026-12-19
 
 | Container | `mem_limit` | Notes |
 |---|---|---|
@@ -582,7 +584,6 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 1 — Walking skeleton, deployed (Days 1–3: Sat 19 – Mon 21 Dec)
 
-- [ ] [ME] Buy the domain (Porkbun/Cloudflare). Tell me the name.
 - [ ] [ME] DEPLOYMENT.md §1: root MFA, IAM admin user + MFA, budgets ($1 and $25, credits excluded), Free Tier alerts, region Mumbai.
 - [ ] [ME] Install Node 24 + pnpm on Fedora; confirm Docker Engine works (`docker run hello-world`).
 - [ ] [CLAUDE] Monorepo scaffold (pnpm workspaces, TS 6 strict, ESLint flat config, Prettier, Husky + lint-staged), `docker-compose.yml` for local Redis + Mongo.
@@ -593,7 +594,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 - [ ] [ME] Create GitHub repo, push. DEPLOYMENT.md §2 (ECR + OIDC role) → first image in ECR.
 - [ ] [ME] DEPLOYMENT.md §3–§8: EC2, server setup, DNS + Caddy HTTPS, Atlas, first deploy, Vercel + custom domain.
 
-**Acceptance:** `https://api.example.com/health` returns 200 with a valid Let's Encrypt cert; `https://app.example.com` shows a WSS round trip to production and alternates `server-1`/`server-2` across reloads; CI green on `main`; image in ECR tagged with the commit SHA.
+**Acceptance:** `https://<eip-with-dashes>.sslip.io/health` returns 200 with a valid Let's Encrypt cert; the Vercel production URL shows a WSS round trip to production and alternates `server-1`/`server-2` across reloads; CI green on `main`; image in ECR tagged with the commit SHA.
 **Demo:** open the site on your phone over mobile data → round trip works → `docker compose restart server-1` on EC2 → page reconnects to `server-2`.
 
 ### Phase 2 — Auth and quiz editor (Days 4–5: Tue 22 – Wed 23 Dec)
@@ -601,10 +602,10 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 - [ ] [CLAUDE] User + RefreshToken models; register/login/refresh/logout/me; rotation + reuse detection; Supertest suite.
 - [ ] [CLAUDE] Quiz model + CRUD + duplicate + publish validation; ownership checks; tests.
 - [ ] [CLAUDE] Web: auth pages, RTK Query base query with refresh mutex, protected routes, dashboard, editor (all question types, up/down reorder, autosave, publish errors).
-- [ ] [ME] Resend: sign up, verify domain (DNS records) — needed by Day 7.
+- [ ] [ME] Resend: sign up, create an API key (sends to your own address until the domain is verified).
 - [ ] [ME] Deploy the new tag (DEPLOYMENT.md §9) — your first rolling update.
 
-**Acceptance:** register → create a 5-question quiz with all three types → publish → reload → still logged in (refresh works) in Chrome **and** Safari/iPhone; server tests ≥ 70% so far.
+**Acceptance:** register → create a 5-question quiz with all three types → publish → reload → still logged in (refresh works) in Chrome and Firefox (Safari/iPhone after the domain switch); server tests ≥ 70% so far.
 **Demo:** build a quiz from scratch on the live site.
 
 ### Phase 3 — Live game (Days 6–8: Thu 24 – Sat 26 Dec)
@@ -631,6 +632,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 - [ ] [CLAUDE] Playwright e2e (host + projector + 2 players) in CI with axe checks.
 - [ ] [CLAUDE] Artillery scenario + processor (metrics 1–3), answer-window verifier script.
 - [ ] [ME] Run load test locally, then once against production (DEPLOYMENT.md §11); run the replica-restart test; record numbers.
+- [ ] [ME] **Buy the domain and switch** (DEPLOYMENT.md §5.1, §8.2, §6b, env `COOKIE_SAMESITE=lax`) — at the latest on Day 9, before the real session. Then check login in Safari/iPhone.
 - [ ] [ME] Real session with 10–20 people; collect 2–3 quotes/feedback.
 - [ ] [CLAUDE] README with measured results, architecture diagram, demo GIF instructions; fill resume bullets with **your** measured numbers.
 - [ ] [ME] Record the 60-second demo GIF.
@@ -655,6 +657,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | `ACCESS_TOKEN_TTL` / `REFRESH_TOKEN_TTL` | server | `15m` / `7d` | same |
 | `CORS_ORIGIN` | server | `http://localhost:5173` | `https://app.example.com` |
 | `COOKIE_SECURE` | server | `false` | `true` |
+| `COOKIE_SAMESITE` | server | `lax` | `none` while on sslip.io + vercel.app; `lax` once on your own domain |
 | `APP_URL` | server (email links) | `http://localhost:5173` | `https://app.example.com` |
 | `RESEND_API_KEY` | server | optional (emails logged instead when empty) | from Resend |
 | `EMAIL_FROM` | server | – | `QuizArena <reports@example.com>` |
@@ -745,25 +748,25 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | # | Decision | Recommendation | Status |
 |---|---|---|---|
 | — | Scope | Scope B (above) | **APPROVED (chat, 2026-12-19)** |
-| D1 | Monorepo & type sharing | pnpm workspaces, shared consumed as TS source, no Turborepo | PROPOSED |
-| D2 | Versions | Node 24 LTS, TS 6.0 (not 7), pnpm 10, React 19, Vite 8, Express 5, Mongoose 9, BullMQ 6, Redis 8.6, Caddy 2.11 | PROPOSED |
-| D3 | Game clock | Redis `TIME` as the clock, Lua CAS transitions, BullMQ delayed `close-question` jobs | PROPOSED |
-| D4 | Socket protocol | `/host` + `/play` namespaces, ack everything, zod, `PROTOCOL_VERSION` handshake | PROPOSED |
-| D5 | Scoring | speed 50–100% of points, +10%/streak capped +50%, all-or-nothing multi, tie-break by correct-answer time | PROPOSED |
-| D6 | Redis | keys as listed, `HSETNX` de-dup in Lua, AOF everysec, `noeviction`, 200 MB | PROPOSED |
-| D7 | MongoDB | embed questions + quiz snapshot; separate PlayerResult; listed indexes | PROPOSED |
-| D8 | BullMQ jobs | 3 queues, deterministic jobIds, retries with backoff, idempotent consumers | PROPOSED |
-| D9 | Auth & rejoin | 15-min access + 7-day rotating refresh with reuse detection (cookies); hashed rejoin token in localStorage | PROPOSED |
-| D10 | Cookies/CORS | custom domain `app.`/`api.`, SameSite=Lax host-only cookies, exact-origin CORS | PROPOSED |
-| D11 | Transport | WebSocket-only, no sticky sessions, Caddy least_conn + health checks | PROPOSED |
-| D12 | Frontend state | RTK Query for REST, `gameSlice` via socket middleware, local reducer for editor | PROPOSED |
-| D13 | Images | deferred; S3 presigned plan documented | PROPOSED |
-| D14 | Email | Resend free plan with verified domain | PROPOSED |
-| D15 | Docker image | multi-stage, `node:24-slim`, native arm64 runner, non-root, ≤ 200 MB | PROPOSED |
-| D16 | CI/CD | PR: lint/typecheck/test/build/e2e; main: push `:<sha>` to ECR; manual deploy + rollback scripts | PROPOSED |
-| D17 | Testing | unit + Redis/Lua + Supertest + 2-instance socket tests + Playwright + Artillery 500 + restart test | PROPOSED |
-| D18 | Server OS | Ubuntu 24.04 LTS arm64 | PROPOSED |
-| D19 | AWS identity | IAM user + MFA; **not** Identity Center (would upgrade Free plan) | PROPOSED |
-| D20 | ECR auth on EC2 | `amazon-ecr-credential-helper` + instance role `AmazonEC2ContainerRegistryPullOnly` | PROPOSED |
-| D21 | DNS | Porkbun/Cloudflare registrar DNS, not Route 53 | PROPOSED |
-| D22 | Memory | per-container limits, 2 GB swap, log rotation | PROPOSED |
+| D1 | Monorepo & type sharing | pnpm workspaces, shared consumed as TS source, no Turborepo | **APPROVED** |
+| D2 | Versions | Node 24 LTS, TS 6.0 (not 7), pnpm 10, React 19, Vite 8, Express 5, Mongoose 9, BullMQ 6, Redis 8.6, Caddy 2.11 | **APPROVED** |
+| D3 | Game clock | Redis `TIME` as the clock, Lua CAS transitions, BullMQ delayed `close-question` jobs | **APPROVED** |
+| D4 | Socket protocol | `/host` + `/play` namespaces, ack everything, zod, `PROTOCOL_VERSION` handshake | **APPROVED** |
+| D5 | Scoring | speed 50–100% of points, +10%/streak capped +50%, all-or-nothing multi, tie-break by correct-answer time | **APPROVED** |
+| D6 | Redis | keys as listed, `HSETNX` de-dup in Lua, AOF everysec, `noeviction`, 200 MB | **APPROVED** |
+| D7 | MongoDB | embed questions + quiz snapshot; separate PlayerResult; listed indexes | **APPROVED** |
+| D8 | BullMQ jobs | 3 queues, deterministic jobIds, retries with backoff, idempotent consumers | **APPROVED** |
+| D9 | Auth & rejoin | 15-min access + 7-day rotating refresh with reuse detection (cookies); hashed rejoin token in localStorage | **APPROVED** |
+| D10 | Cookies/CORS | custom domain `app.`/`api.`, SameSite=Lax host-only cookies, exact-origin CORS | **APPROVED** |
+| D11 | Transport | WebSocket-only, no sticky sessions, Caddy least_conn + health checks | **APPROVED** |
+| D12 | Frontend state | RTK Query for REST, `gameSlice` via socket middleware, local reducer for editor | **APPROVED** |
+| D13 | Images | deferred; S3 presigned plan documented | **APPROVED** |
+| D14 | Email | Resend free plan with verified domain | **APPROVED** |
+| D15 | Docker image | multi-stage, `node:24-slim`, native arm64 runner, non-root, ≤ 200 MB | **APPROVED** |
+| D16 | CI/CD | PR: lint/typecheck/test/build/e2e; main: push `:<sha>` to ECR; manual deploy + rollback scripts | **APPROVED** |
+| D17 | Testing | unit + Redis/Lua + Supertest + 2-instance socket tests + Playwright + Artillery 500 + restart test | **APPROVED** |
+| D18 | Server OS | Ubuntu 24.04 LTS arm64 | **APPROVED** |
+| D19 | AWS identity | IAM user + MFA; **not** Identity Center (would upgrade Free plan) | **APPROVED** |
+| D20 | ECR auth on EC2 | `amazon-ecr-credential-helper` + instance role `AmazonEC2ContainerRegistryPullOnly` | **APPROVED** |
+| D21 | DNS | Porkbun/Cloudflare registrar DNS, not Route 53 | **APPROVED** |
+| D22 | Memory | per-container limits, 2 GB swap, log rotation | **APPROVED** |
