@@ -1,0 +1,20 @@
+{
+	email {$ACME_EMAIL}
+	# Uncomment for the very first certificate test, then comment out again:
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy server-1:3000 server-2:3000 {
+		lb_policy least_conn       # new connection → replica with fewer active connections
+		lb_try_duration 5s         # if one replica is down, retry on the other for up to 5 s
+		health_uri /health         # active health check …
+		health_interval 5s         # … every 5 s; unhealthy replicas get no traffic
+		health_timeout 2s
+	}
+	log {
+		output stdout
+		format json
+	}
+}

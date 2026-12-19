@@ -1,0 +1,66 @@
+# Production stack. Copied to /opt/quizarena/docker-compose.yml on the server (DEPLOYMENT.md §5.2).
+name: quizarena
+
+x-server: &server
+  image: ${ECR_REGISTRY}/quizarena-server:${IMAGE_TAG}
+  restart: unless-stopped
+  init: true
+  env_file: .env
+  mem_limit: 450m
+  stop_grace_period: 20s
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  server-1:
+    <<: *server
+    environment:
+      INSTANCE_ID: server-1
+      NODE_OPTIONS: --max-old-space-size=320
+
+  server-2:
+    <<: *server
+    environment:
+      INSTANCE_ID: server-2
+      NODE_OPTIONS: --max-old-space-size=320
+
+  redis:
+    image: redis:8.6-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 96m
+
+volumes:
+  redis-data:
+  caddy-data:
+  caddy-config:

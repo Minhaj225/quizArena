@@ -13,3 +13,5 @@ infra/docker-compose.localtest.yml
 playwright-report/
 test-results/
 loadtest/results/
+
+deploy-history.log

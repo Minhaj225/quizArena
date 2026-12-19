@@ -596,7 +596,7 @@ sudo chown ubuntu:ubuntu /opt/quizarena
 
 **What & why:** sslip.io is a free DNS service: any name like `13-233-45-67.sslip.io` resolves to `13.233.45.67`. No account, no setup — it's a real hostname, so Caddy can get a real certificate (PLAN.md D10 interim). Your API hostname is your Elastic IP with dots replaced by dashes.
 
-**Do it:** nothing to create. In §5.2 set `API_DOMAIN=<eip-with-dashes>.sslip.io`, `CORS_ORIGIN=https://<your-project>.vercel.app` (the production URL from §8.1 — fill it in after §8.1 and run `docker compose up -d server-1 server-2`), `APP_URL` the same, and `COOKIE_SAMESITE=none`. Wherever this guide says `api.example.com`, use the sslip.io name; skip §5.1 and §8.2 until you buy the domain.
+**Do it:** nothing to create. In §5.2 set `API_DOMAIN=<eip-with-dashes>.sslip.io`, `CORS_ORIGIN=https://<your-project>.vercel.app` (the production URL from §8.1. You don't have it yet at §5.2, and the server refuses to start with an empty `CORS_ORIGIN`, so put `https://placeholder.vercel.app` for now; after §8.1 set the real URL and run `docker compose up -d server-1 server-2`), `APP_URL` the same, and `COOKIE_SAMESITE=none`. Wherever this guide says `api.example.com`, use the sslip.io name; skip §5.1 and §8.2 until you buy the domain.
 
 **Check it worked** 🖥️ **My laptop (Fedora)** `dig +short <eip-with-dashes>.sslip.io` → `<EIP>`.
 
@@ -916,7 +916,7 @@ curl -si -H 'Origin: https://evil.example.net' https://api.example.com/health | 
 cd /opt/quizarena
 ./deploy.sh <SHA>
 ```
-What it does (see `infra/scripts/deploy.sh`): saves the current `IMAGE_TAG`, writes the new one into `.env`, `docker compose pull server-1 server-2`, then for `server-1` then `server-2`: `docker compose up -d --no-deps <svc>` → waits up to 60 s for `healthy` → if a replica never becomes healthy it **puts the old tag back and exits non-zero**. On success it appends `<date> <old> -> <new>` to `deploy-history.log`.
+What it does (see `infra/scripts/deploy.sh`): saves the current `IMAGE_TAG`, writes the new one into `.env`, `docker compose pull --policy missing server-1 server-2` (tags are immutable, so an image already on the box is not pulled again), then for `server-1` then `server-2`: `docker compose up -d --no-deps <svc>` → waits up to 60 s for `healthy` → if a replica never becomes healthy it **puts the old tag back and exits non-zero**. On success it appends `<date> <old> -> <new>` to `deploy-history.log`.
 
 **Check it worked** 🖥️ **My laptop (Fedora)**
 ```bash
