@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+!**/.env.example
+apps/web
+e2e
+loadtest
+.git
+**/*.pem
+**/test

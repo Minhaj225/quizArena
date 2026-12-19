@@ -388,7 +388,7 @@ Player pages never touch RTK Query except `GET /api/rooms/:code` (room exists / 
 - **Multi-stage:** `deps` (pnpm fetch with lockfile, cached) → `build` (`tsup` bundles `apps/server` + `packages/shared` into `dist/`) → `runtime` from `node:24-slim` with `pnpm deploy --prod` output only.
 - **arm64:** built **natively** on GitHub's free `ubuntu-24.04-arm` runners (free for public repos) — no QEMU emulation, so builds take minutes, not tens of minutes, and native modules (argon2) get the right binaries.
 - **Non-root:** runs as the built-in `node` user (uid 1000); `NODE_ENV=production`; `tini`-style signal handling via `docker run --init` (`init: true` in Compose) so SIGTERM reaches Node for graceful shutdown.
-- **Size target:** ≤ 200 MB uncompressed (slim base ≈ 75 MB + prod deps). Alpine would be smaller but musl + native modules is a common source of pain; slim is the boring choice.
+- **Size target:** ≤ 270 MB uncompressed, ≈ 90 MB compressed (raised from 200 MB on 2026-12-19: `node:24-slim` alone is ≈ 245 MB unpacked). Alpine would be smaller but musl + native modules is a common source of pain; slim is the boring choice.
 - `HEALTHCHECK` hitting `/health`. `.dockerignore` excludes `node_modules`, `.env*`, tests, `apps/web`.
 
 ### D16. CI/CD flow — APPROVED 2026-12-19
@@ -762,7 +762,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | D12 | Frontend state | RTK Query for REST, `gameSlice` via socket middleware, local reducer for editor | **APPROVED** |
 | D13 | Images | deferred; S3 presigned plan documented | **APPROVED** |
 | D14 | Email | Resend free plan with verified domain | **APPROVED** |
-| D15 | Docker image | multi-stage, `node:24-slim`, native arm64 runner, non-root, ≤ 200 MB | **APPROVED** |
+| D15 | Docker image | multi-stage, `node:24-slim`, native arm64 runner, non-root, ≤ 270 MB | **APPROVED** |
 | D16 | CI/CD | PR: lint/typecheck/test/build/e2e; main: push `:<sha>` to ECR; manual deploy + rollback scripts | **APPROVED** |
 | D17 | Testing | unit + Redis/Lua + Supertest + 2-instance socket tests + Playwright + Artillery 500 + restart test | **APPROVED** |
 | D18 | Server OS | Ubuntu 24.04 LTS arm64 | **APPROVED** |

@@ -22,7 +22,7 @@
 - Every HTTP response carries `X-Instance: <INSTANCE_ID>`.
 - Env var names exactly as PLAN.md §6. The server validates env with zod at startup and exits non-zero naming the bad variable.
 - No secrets in the repo or the image. Only `.env.example` / `.env.production.example` files (no values) are committed.
-- Docker image: multi-stage, runtime `node:24-slim`, runs as user `node`, `GIT_SHA` build arg → env, size ≤ 200 MB, built natively for `linux/arm64` on `ubuntu-24.04-arm`.
+- Docker image: multi-stage, runtime `node:24-slim`, runs as user `node`, `GIT_SHA` build arg → env, size ≤ 270 MB uncompressed, built natively for `linux/arm64` on `ubuntu-24.04-arm`.
 - ECR tags are the full git SHA; tags are immutable; never `latest`.
 - Memory limits (D22): server-1/server-2 `450m` each with `NODE_OPTIONS=--max-old-space-size=320`, redis `256m` (`maxmemory 200mb`, `noeviction`, `appendonly yes`, `appendfsync everysec`), caddy `96m`.
 - Local dev: Redis and Mongo in `docker-compose.yml` with **named volumes** (no bind mounts → no SELinux `:Z` needed); the apps run on the host.
@@ -349,10 +349,10 @@ Stages:
   Run: `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) -t quizarena-server:local .`
   Expected: success.
 - [ ] **Step 2: Check size and user**
-  Run: `docker image inspect quizarena-server:local --format '{{.Size}} {{.Config.User}}'`
-  Expected: size ≤ 200000000 bytes, user `node`.
+  Run: `docker run --rm --user root --entrypoint du quizarena-server:local -sxb /` and `docker image inspect quizarena-server:local --format '{{.Config.User}}'`
+  Expected: ≤ 270000000 bytes (`.Size` from `inspect` is not the unpacked size with Docker's containerd store), user `node`.
 - [ ] **Step 3: Smoke test** (local compose up)
-  Run: `docker run --rm -d --name qa-smoke --network host -e MONGODB_URI=mongodb://127.0.0.1:27017/quizarena -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGIN=http://localhost:5173 -e INSTANCE_ID=docker-1 -e PORT=3100 quizarena-server:local && sleep 15 && curl -s localhost:3100/health && docker inspect -f '{{.State.Health.Status}}' qa-smoke && docker stop qa-smoke`
+  Run: `docker run --rm -d --name qa-smoke --network host -e MONGODB_URI=mongodb://127.0.0.1:27017/quizarena -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGIN=http://localhost:5173 -e INSTANCE_ID=docker-1 -e PORT=3100 -e METRICS_TOKEN=x quizarena-server:local && sleep 15 && curl -s localhost:3100/health && docker inspect -f '{{.State.Health.Status}}' qa-smoke && docker stop qa-smoke`
   Expected: `{"status":"ok","instance":"docker-1","version":"<sha>"}`, then `healthy`; `docker stop` returns in < 3 s (graceful shutdown on SIGTERM).
 - [ ] **Step 4: Commit** `git add Dockerfile .dockerignore && git commit -m "build: multi-stage non-root server image"`
 
