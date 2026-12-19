@@ -7,3 +7,9 @@ node_modules/
 dist/
 coverage/
 infra/docker-compose.localtest.yml
+
+.turbo/
+*.tsbuildinfo
+playwright-report/
+test-results/
+loadtest/results/

@@ -1,0 +1,9 @@
+dist
+coverage
+pnpm-lock.yaml
+.superpowers
+# Hand-written documents: keep their layout
+PLAN.md
+DEPLOYMENT.md
+docs
+claude-code-plan-prompt.md
