@@ -1,1 +1,27 @@
 @import 'tailwindcss';
+
+@theme {
+  --color-ink: #1b1f3b;
+  --color-ink-soft: #565b7a;
+  --color-paper: #f1f3fa;
+  --color-line: #cdd2e4;
+  /* The four answers. Always paired with a shape, and all readable under white text. */
+  --color-answer-1: #c2304a;
+  --color-answer-2: #00707a;
+  --color-answer-3: #8a5a00;
+  --color-answer-4: #6a3fc0;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-answer-4);
+    outline-offset: 2px;
+  }
+}

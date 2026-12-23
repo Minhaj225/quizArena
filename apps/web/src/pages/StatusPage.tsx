@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { connectionActions, type ConnectionState } from '../store/connectionSlice';
 import { useAppDispatch, useAppSelector } from '../store';
 
@@ -26,7 +27,12 @@ export function StatusPage() {
   const connection = useAppSelector((state) => state.connection);
   const dispatch = useAppDispatch();
   const { label, tone } = describeStatus(connection);
-  const { instance, rttMs, offsetMs } = connection;
+  const { status, instance, rttMs, offsetMs } = connection;
+
+  // Here and not at startup, so the host pages do not hold a socket they never use.
+  useEffect(() => {
+    if (status === 'idle') dispatch(connectionActions.connectRequested());
+  }, [dispatch, status]);
 
   const rows = [
     ['Server instance', instance ?? '–'],

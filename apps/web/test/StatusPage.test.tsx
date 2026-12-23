@@ -40,8 +40,14 @@ describe('StatusPage', () => {
     expect(screen.getByRole('status').textContent).toBe('A new version is available — refresh');
   });
 
+  it('connects when opened', () => {
+    const { dispatch } = renderWith({ status: 'idle' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'connection/connectRequested' });
+  });
+
   it('requests a connection when Reconnect is pressed', () => {
     const { dispatch } = renderWith({ status: 'idle' });
+    dispatch.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'connection/connectRequested' });
   });
