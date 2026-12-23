@@ -16,6 +16,7 @@
   "dependencies": {
     "@quizarena/shared": "workspace:*",
     "@reduxjs/toolkit": "^2.16.0",
+    "motion": "^15.0.3",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

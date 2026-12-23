@@ -310,4 +310,52 @@ describe('the end', () => {
     expect(screen.getByText('Rank 7 of 14')).toBeTruthy();
     expect(screen.getByText('1,234 points')).toBeTruthy();
   });
+
+  const podium = ['Bob', 'Cem', 'Dia'].map((nickname, i) => ({
+    ...{ rank: i + 1, nickname, score: 5000 - i * 1000 },
+  }));
+  const over = (count: number) =>
+    playerSnapshot(
+      { phase: 'ENDED', qIndex: 2, podium: podium.slice(0, count), playerCount: 14 },
+      { rank: 7 },
+    );
+  const visible = (text: string) => {
+    for (let el: HTMLElement | null = screen.getByText(text); el; el = el.parentElement) {
+      if (el.style.opacity !== '' && Number(el.style.opacity) < 1) return false;
+    }
+    return true;
+  };
+
+  it('builds the podium from the last place up, and only then shows the own rank', async () => {
+    await playing(over(3));
+    const list = await screen.findByRole('list', { name: 'Podium' });
+    // Everything is there from the start for screen readers, best first.
+    const texts = within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(texts).toEqual(['Bob15,000', 'Cem24,000', 'Dia33,000']);
+    const all = ['Dia', 'Cem', 'Bob', 'Rank 7 of 14'];
+    expect(all.map(visible)).toEqual([false, false, false, false]);
+    for (const [i, text] of all.entries()) {
+      await waitFor(() => expect(visible(text)).toBe(true), { timeout: 3500, interval: 20 });
+      expect(all.slice(i + 1).map(visible)).toEqual(all.slice(i + 1).map(() => false));
+    }
+  }, 10_000);
+
+  it.each([0, 1, 2, 3])('shows a podium of %i at once when motion is unwanted', async (count) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+    }));
+    await playing(over(count));
+    const list = await screen.findByRole('list', { name: 'Podium' });
+    expect(within(list).queryAllByRole('listitem')).toHaveLength(count);
+    const names = podium.slice(0, count).map(({ nickname }) => nickname);
+    expect([...names, 'Rank 7 of 14'].filter((text) => !visible(text))).toEqual([]);
+  });
+
+  it.each([0, 1, 2])('finishes a podium of %i sooner', async (count) => {
+    await playing(over(count));
+    await screen.findByRole('list', { name: 'Podium' });
+    await waitFor(() => expect(visible('Rank 7 of 14')).toBe(true), { timeout: 2300 });
+  });
 });
