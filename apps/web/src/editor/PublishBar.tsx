@@ -14,10 +14,12 @@ export function PublishBar(props: {
   status: QuizStatus;
   saveStatus: SaveStatus;
   publishing: boolean;
+  hosting: boolean;
   problems: PublishProblem[];
   message: string | null;
   onSave: () => void;
   onPublish: () => void;
+  onHost: () => void;
   onSelectQuestion: (id: string) => void;
 }) {
   const { status, saveStatus, problems, message } = props;
@@ -36,9 +38,13 @@ export function PublishBar(props: {
           >
             Save
           </Button>
-          {status === 'draft' && (
+          {status === 'draft' ? (
             <Button disabled={props.publishing} onClick={props.onPublish}>
               Publish
+            </Button>
+          ) : (
+            <Button disabled={props.hosting} onClick={props.onHost}>
+              Host
             </Button>
           )}
         </div>

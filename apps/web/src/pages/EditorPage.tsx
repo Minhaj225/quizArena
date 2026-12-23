@@ -1,5 +1,5 @@
 import { publishProblems, type QuizDto } from '@quizarena/shared';
-import { useEffect, useEffectEvent, useReducer, useState } from 'react';
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import {
   useGetMeQuery,
@@ -19,6 +19,7 @@ import { QuizMetaForm } from '../editor/QuizMetaForm';
 import { enqueueSave, registerEditor } from '../editor/saveQueue';
 import { useAutosave } from '../editor/useAutosave';
 import { NotFoundPage } from './NotFoundPage';
+import { useHostQuiz } from './useHostQuiz';
 
 export function EditorPage() {
   const { id = '' } = useParams();
@@ -58,10 +59,15 @@ function Editor({ quiz, storageKey }: { quiz: QuizDto; storageKey: string }) {
   const [checked, setChecked] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  const { hostQuiz, hosting, error: hostError } = useHostQuiz();
+  // As of the latest save. `quiz` is only up to date after the next render.
+  const savedStatus = useRef(quiz.status);
+
   async function save(body: Draft) {
     const wasPublished = quiz.status === 'published';
     const { status } = await enqueueSave(quiz.id, () => updateQuiz({ id: quiz.id, body }).unwrap());
     clearDraft(storageKey, body);
+    savedStatus.current = status;
     if (wasPublished && status === 'draft') setMessage(DEMOTED);
   }
   const { status: saveStatus, flush } = useAutosave({ draft, revision, save });
@@ -78,13 +84,24 @@ function Editor({ quiz, storageKey }: { quiz: QuizDto; storageKey: string }) {
     if (incomplete) return;
     setPublishing(true);
     try {
-      if (await flush()) await publishQuiz(quiz.id).unwrap();
+      if (await flush()) savedStatus.current = (await publishQuiz(quiz.id).unwrap()).status;
       else setMessage('Not published, because the latest changes could not be saved.');
     } catch (err) {
       setMessage(errorMessage(err));
     } finally {
       setPublishing(false);
     }
+  }
+
+  async function readyToHost() {
+    setMessage(null);
+    if (!(await flush())) {
+      setMessage('Not started, because the latest changes could not be saved.');
+      return false;
+    }
+    if (savedStatus.current === 'published') return true;
+    setMessage(DEMOTED);
+    return false;
   }
 
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
@@ -115,9 +132,11 @@ function Editor({ quiz, storageKey }: { quiz: QuizDto; storageKey: string }) {
         publishing={publishing}
         // Worked out again on every edit, so solved problems disappear from the list.
         problems={checked ? publishProblems(draft) : []}
-        message={message}
+        hosting={hosting}
+        message={message ?? hostError}
         onSave={() => void flush()}
         onPublish={() => void publish()}
+        onHost={() => void hostQuiz(quiz.id, readyToHost)}
         onSelectQuestion={(id) => dispatch({ type: 'selected', id })}
       />
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_minmax(0,1fr)]">

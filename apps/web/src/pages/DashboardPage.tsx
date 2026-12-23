@@ -5,6 +5,7 @@ import { useDeleteQuizMutation, useDuplicateQuizMutation, useListQuizzesQuery } 
 import { errorMessage } from '../api/baseQuery';
 import { Button, buttonClass } from '../components/Button';
 import { StatusTag } from '../components/StatusTag';
+import { useHostQuiz } from './useHostQuiz';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -43,7 +44,9 @@ export function DashboardPage() {
 function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
   const [deleteQuiz, deletion] = useDeleteQuizMutation();
   const [duplicateQuiz, duplication] = useDuplicateQuizMutation();
-  const error = deletion.error ?? duplication.error;
+  const { hostQuiz, hosting, error: hostError } = useHostQuiz();
+  const failure = deletion.error ?? duplication.error;
+  const error = hostError ?? (failure ? errorMessage(failure) : null);
 
   // `isLoading` disables the button a moment too late to stop a fast double click.
   const duplicating = useRef(false);
@@ -71,7 +74,7 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
     <>
       {error && (
         <p role="alert" className="text-answer-1">
-          {errorMessage(error)}
+          {error}
         </p>
       )}
       <ul className="divide-y divide-line border-y border-line">
@@ -92,6 +95,15 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
                   <span>Edited {dateFormat.format(new Date(updatedAt))}</span>
                 </div>
               </div>
+              {status === 'published' && (
+                <Button
+                  aria-label={`Host ${name}`}
+                  disabled={hosting}
+                  onClick={() => void hostQuiz(id)}
+                >
+                  Host
+                </Button>
+              )}
               <Button
                 tone="secondary"
                 aria-label={`Duplicate ${name}`}

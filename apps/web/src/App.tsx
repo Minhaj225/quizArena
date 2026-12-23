@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { RequireAuth } from './components/RequireAuth';
 import { DashboardPage } from './pages/DashboardPage';
 import { EditorPage } from './pages/EditorPage';
+import { HostPage } from './pages/HostPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { NewQuizPage } from './pages/NewQuizPage';
@@ -22,6 +23,7 @@ export function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/quizzes/new" element={<NewQuizPage />} />
         <Route path="/quizzes/:id/edit" element={<EditorPage />} />
+        <Route path="/host/:gameId" element={<HostPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
