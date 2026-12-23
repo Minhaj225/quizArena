@@ -1,8 +1,9 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll } from 'vitest';
+import { createGameStore } from '../../src/game/gameStore.js';
 import { createApi } from '../../src/http/api.js';
 import { createApp } from '../../src/http/app.js';
 import { createRedis } from '../../src/infra/redis.js';
@@ -19,13 +20,21 @@ export const randomIp = () => `10.${randomInt(256)}.${randomInt(256)}.${randomIn
 export function testApi(opts: { env?: NodeJS.ProcessEnv; redis?: Redis } = {}) {
   const config = testConfig(opts.env);
   const redis = opts.redis ?? createRedis(TEST_REDIS_URL, undefined, logger);
-  afterAll(() => redis.disconnect());
-  const api = createApi({ config, redis });
+  afterAll(async () => {
+    // Some tests hand in a connection that is down.
+    if (redis.status === 'ready') await redis.del(`${group}:games:active`);
+    redis.disconnect();
+  });
+  const group = `test-api-${randomUUID()}`;
+  const store = createGameStore(redis, { group });
+  const api = createApi({ config, redis, store });
   const app = createApp({ config, logger, readiness: { redis: up, mongo: up }, api });
   return {
     config,
     app,
     redis,
+    store,
+    group,
     /** A browser on the web app's origin: keeps cookies between requests. */
     agent: (ip = randomIp()) =>
       request.agent(app).set('Origin', TEST_ORIGIN).set('X-Forwarded-For', ip),

@@ -79,7 +79,7 @@ export function createBackend(deps: {
     config,
     logger,
     readiness: { redis: () => pub.ping().then((r) => r === 'PONG'), mongo: mongoReady },
-    api: createApi({ config, redis: pub }),
+    api: createApi({ config, redis: pub, store }),
   });
   const server = http.createServer(app);
   // After the app: socket.io takes its own requests away from the handlers that exist by then.
