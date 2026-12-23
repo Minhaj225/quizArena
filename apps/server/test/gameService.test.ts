@@ -18,7 +18,7 @@ afterAll(async () => {
   for (const close of closers.splice(0).reverse()) await close();
 });
 
-function setup(prefix = `test-${randomUUID()}`) {
+function setup(prefix = `test-${randomUUID()}`, serviceLogger = logger) {
   const redis = createRedis(TEST_REDIS_URL, undefined, logger);
   const store = createGameStore(redis);
   const recorder = createRecorder();
@@ -28,7 +28,7 @@ function setup(prefix = `test-${randomUUID()}`) {
     prefix,
     onDue: (gameId, qIndex) => service.onDue(gameId, qIndex),
   });
-  const service = createGameService({ store, timers, out: recorder.out, logger });
+  const service = createGameService({ store, timers, out: recorder.out, logger: serviceLogger });
   const queue = new Queue('game-timers', { connection: redis, prefix });
   closers.push(
     () => redis.quit(),
@@ -227,6 +227,37 @@ describe.concurrent('updates', () => {
       1000,
     );
     expect(s.of('question:progress').length).toBeLessThanOrEqual(4);
+  });
+
+  it('gives hosts the final count with the reveal', async () => {
+    const s = setup();
+    const { gameId, players } = await game(s, ['Ana', 'Bob']);
+    await s.service.start(gameId);
+    await openNow(gameId);
+    // The second one is held back by the throttle until after the reveal.
+    for (const id of players) await answer(s, gameId, id);
+    await vi.waitFor(() => expect(s.of('question:reveal')).toHaveLength(1), 500);
+    await vi.waitFor(() =>
+      expect(s.of('question:progress').at(-1)).toMatchObject({
+        to: 'hosts',
+        payload: { qIndex: 0, answered: 2, total: 2 },
+      }),
+    );
+  });
+
+  it('logs every step of a game once', async () => {
+    const lines: string[] = [];
+    const s = setup(undefined, pino({ level: 'info' }, { write: (line) => lines.push(line) }));
+    const { gameId } = await game(s, ['Ana']);
+    await s.service.start(gameId);
+    await s.service.closeQuestion(gameId, 0);
+    await vi.waitFor(() => expect(s.of('question:reveal')).toHaveLength(1));
+    await s.service.next(gameId, 0);
+    await s.service.next(gameId, 0);
+    await vi.waitFor(() => expect(lines).toHaveLength(3));
+    expect(lines.map((line) => JSON.parse(line) as object)).toMatchObject(
+      ['QUESTION', 'REVEAL', 'ENDED'].map((phase) => ({ gameId, phase, players: 1 })),
+    );
   });
 
   it('tells hosts who is there, and players only how many', async () => {

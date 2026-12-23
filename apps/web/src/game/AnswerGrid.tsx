@@ -52,7 +52,8 @@ export function AnswerGrid(props: {
       {several && answer === null && (
         <Button
           disabled={locked || chosen.length === 0}
-          className="min-h-14 text-lg"
+          // In reach even when a long question makes the page scroll.
+          className="sticky bottom-2 min-h-14 text-lg disabled:bg-ink-soft disabled:opacity-100"
           onClick={() => onAnswer(chosen)}
         >
           Send answer

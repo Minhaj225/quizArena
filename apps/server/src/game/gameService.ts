@@ -107,10 +107,13 @@ export function createGameService(deps: {
     const snapshot = await store.hostSnapshot(gameId, ASSUMED_ONLINE);
     if (!snapshot) return;
     const { phase, qIndex, question, reveal, top, podium, serverNow } = snapshot;
+    const { answered, expected: total } = snapshot;
     if (phase === 'QUESTION' && question) {
       out.toGame(gameId, 'question:show', { ...question, serverNow });
     } else if (phase === 'REVEAL' && reveal) {
       out.toGame(gameId, 'question:reveal', reveal);
+      // Progress updates stop with the question, so the last answers may not have been counted.
+      out.toHosts(gameId, 'question:progress', { qIndex, answered, total });
       out.toGame(gameId, 'leaderboard:update', { qIndex, top, revealAt: reveal.revealAt });
       for (const { playerId, result } of await store.results(gameId, qIndex)) {
         out.toPlayer(playerId, 'player:result', result);
@@ -127,7 +130,16 @@ export function createGameService(deps: {
     await timers.schedule(gameId, state.qIndex, state.endsAt + 1 - Date.now());
   }
 
-  async function afterTransition(gameId: string): Promise<void> {
+  /** Makes a game readable in the production logs, across replicas. */
+  async function logStep(gameId: string, { changed }: Outcome): Promise<void> {
+    const state = changed ? await store.state(gameId) : null;
+    if (!state) return;
+    const { phase, qIndex, answered, playerCount: players } = state;
+    logger.info({ gameId, phase, qIndex, answered, players }, 'game step');
+  }
+
+  async function afterTransition(gameId: string, outcome: Outcome): Promise<void> {
+    await logStep(gameId, outcome);
     await ensureTimer(gameId);
     await announce(gameId);
   }
@@ -225,9 +237,9 @@ export function createGameService(deps: {
     },
 
     async start(gameId: string): Promise<void> {
-      const { reason } = await store.start(gameId);
+      const { reason, changed } = await store.start(gameId);
       if (reason) throw new GameError(ErrorCode.CONFLICT, 'Wait until someone has joined');
-      await afterTransition(gameId);
+      await afterTransition(gameId, { changed });
     },
 
     /** The host skips the rest of the time. Takes the same path as the timer. */
@@ -235,8 +247,7 @@ export function createGameService(deps: {
       timers.closeNow(gameId, qIndex),
 
     async next(gameId: string, qIndex: number): Promise<void> {
-      await store.next(gameId, qIndex);
-      await afterTransition(gameId);
+      await afterTransition(gameId, await store.next(gameId, qIndex));
     },
 
     async end(gameId: string): Promise<void> {
@@ -245,13 +256,13 @@ export function createGameService(deps: {
       if (state?.phase === 'QUESTION') closed = await store.close(gameId, state.qIndex);
       // Otherwise the final score would contain points that nobody saw.
       if (closed.changed) await announce(gameId);
-      await store.end(gameId);
+      await logStep(gameId, await store.end(gameId));
       await announce(gameId);
     },
 
     /** The time of a question is up. */
     async onDue(gameId: string, qIndex: number): Promise<void> {
-      await store.close(gameId, qIndex);
+      await logStep(gameId, await store.close(gameId, qIndex));
       const state = await store.state(gameId);
       if (state?.phase === 'REVEAL' && state.qIndex === qIndex) await announce(gameId);
     },

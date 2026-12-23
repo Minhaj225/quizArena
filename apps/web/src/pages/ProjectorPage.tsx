@@ -98,7 +98,7 @@ function QuestionText({ text }: { text: string }) {
 function Asking({ snapshot, question }: { snapshot: HostSnapshot; question: PublicQuestion }) {
   const getReady = useCountdown(question.startsAt);
   return (
-    <div className="flex flex-1 flex-col gap-[3vh]">
+    <div className="flex flex-1 flex-col gap-[2vh]">
       <div className="flex items-center justify-between gap-8">
         <p>
           Question {question.qIndex + 1} of {question.total}
@@ -111,18 +111,24 @@ function Asking({ snapshot, question }: { snapshot: HostSnapshot; question: Publ
       </div>
       <div className="flex flex-1 items-center justify-between gap-[4vw]">
         <QuestionText text={question.text} />
-        {getReady.done && (
-          <div className="grid size-[max(8rem,12vw)] shrink-0 place-content-center rounded-full bg-white text-ink">
+        <div
+          className={`grid size-[max(7rem,12vw)] shrink-0 place-content-center rounded-full ${
+            getReady.done ? 'bg-white text-ink' : 'border-8 border-white'
+          }`}
+        >
+          {getReady.done ? (
             <Countdown endsAt={question.endsAt} className="text-[2.5em]" />
-          </div>
-        )}
+          ) : (
+            <span className="text-[2.5em] font-extrabold tabular-nums">{getReady.secondsLeft}</span>
+          )}
+        </div>
       </div>
       {getReady.done ? (
-        <ul aria-label="Options" className="grid auto-rows-fr grid-cols-2 gap-[1.5vw]">
+        <ul aria-label="Options" className="grid grid-cols-2 gap-[1.5vw]">
           {question.options.map(({ id, text }, index) => (
             <li
               key={id}
-              className={`flex min-h-[18vh] items-center gap-6 rounded-lg p-6 font-bold ${ANSWER_COLORS[index]}`}
+              className={`flex min-h-[17vh] items-center gap-6 rounded-lg px-6 py-3 font-bold ${ANSWER_COLORS[index]}`}
             >
               <AnswerShape index={index} className="size-[1.8em] shrink-0" />
               <span className="min-w-0 wrap-anywhere">{text}</span>
@@ -130,12 +136,7 @@ function Asking({ snapshot, question }: { snapshot: HostSnapshot; question: Publ
           ))}
         </ul>
       ) : (
-        <p className="flex flex-1 items-start gap-6">
-          Get ready
-          <span className="text-[5em] leading-none font-extrabold tabular-nums">
-            {getReady.secondsLeft}
-          </span>
-        </p>
+        <p className="text-[2em] font-extrabold">Get ready</p>
       )}
     </div>
   );
@@ -146,8 +147,8 @@ function Revealed(props: { snapshot: HostSnapshot; question: PublicQuestion; rev
   const showLeaders = useCountdown(reveal.revealAt + ANSWERS_MS).done && snapshot.top.length > 0;
   if (showLeaders) {
     return (
-      <div className="mx-auto grid w-full max-w-[70vw] content-start gap-[2vh]">
-        <h1 className="text-[1.5em] font-extrabold">Top {snapshot.top.length}</h1>
+      <div className="mx-auto grid w-full max-w-[75vw] flex-1 content-center gap-[1vh] text-[max(2rem,4vh)]">
+        <h1 className="text-[1.4em] font-extrabold">Top {snapshot.top.length}</h1>
         <Leaderboard players={snapshot.top} className="divide-white/20" />
       </div>
     );
