@@ -14,8 +14,10 @@ const matcher = new RegExpMatcher({
   ...englishRecommendedTransformers,
 });
 
-// Indian scripts and emoji need these two invisible characters; all others are refused.
-const JOINERS = /[\u200c\u200d]/g;
+// Indian scripts and emoji need these three invisible characters; all others are refused.
+const JOINERS = /\u200c|\u200d|\ufe0f/g;
+/** Control characters, and letters that look like nothing. */
+const INVISIBLE = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
 /** Two nicknames with the same key count as the same. */
 export const nicknameKey = (nickname: string): string =>
@@ -29,7 +31,7 @@ export function normaliseNickname(
   const acceptable =
     [...visible].length >= GAME_LIMITS.nicknameMin &&
     [...nickname].length <= GAME_LIMITS.nicknameMax &&
-    !/\p{C}/u.test(visible) &&
+    !INVISIBLE.test(visible) &&
     !matcher.hasMatch(visible);
   return acceptable ? { ok: true, nickname } : { ok: false, code: ErrorCode.NICKNAME_REJECTED };
 }

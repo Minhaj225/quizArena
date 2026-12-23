@@ -113,6 +113,14 @@ export function createGameStore(redis: Redis, opts: { now?: () => number } = {})
     return toState(gameId, await redis.hgetall(gameKeys(gameId).state));
   }
 
+  /**
+   * The scripts check this again. Asked first because they get a list of keys that is as long as
+   * the number is high, and the number comes from a client.
+   */
+  async function isCurrent(gameId: string, qIndex: number): Promise<boolean> {
+    return (await redis.hget(gameKeys(gameId).state, 'qIndex')) === String(qIndex);
+  }
+
   async function readQuiz(gameId: string): Promise<GameQuiz | null> {
     return parse<GameQuiz>(await redis.get(gameKeys(gameId).quiz));
   }
@@ -364,6 +372,7 @@ export function createGameStore(redis: Redis, opts: { now?: () => number } = {})
 
     /** QUESTION(qIndex) → REVEAL(qIndex) */
     async close(gameId: string, qIndex: number): Promise<Outcome> {
+      if (!(await isCurrent(gameId, qIndex))) return { changed: false };
       const { state, players, board, shownBoard, answers } = gameKeys(gameId);
       const keys = [state, players, board, shownBoard, answers(qIndex)];
       const result = await run(
@@ -378,6 +387,7 @@ export function createGameStore(redis: Redis, opts: { now?: () => number } = {})
 
     /** REVEAL(qIndex) → QUESTION(qIndex + 1), or ENDED after the last question */
     async next(gameId: string, qIndex: number): Promise<Outcome> {
+      if (!(await isCurrent(gameId, qIndex))) return { changed: false };
       const quiz = await readQuiz(gameId);
       if (!quiz) return { changed: false };
       const question = quiz.questions[qIndex + 1];

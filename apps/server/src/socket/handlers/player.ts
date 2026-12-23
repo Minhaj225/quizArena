@@ -26,10 +26,12 @@ export function registerPlayer(
 
   /** Rooms first and the snapshot after, so that no event falls in between. */
   async function takeSeat(gameId: string, playerId: string): Promise<PlayerSnapshot> {
-    const previous = data.gameId;
+    const { gameId: previous, playerId: previousPlayer } = data;
+    if (previousPlayer && previousPlayer !== playerId) {
+      await socket.leave(playerRoom(previousPlayer));
+    }
     if (previous && previous !== gameId) {
       await socket.leave(gameRoom(previous));
-      if (data.playerId) await socket.leave(playerRoom(data.playerId));
       service.presenceChanged(previous);
     }
     Object.assign(data, { gameId, playerId });

@@ -56,6 +56,19 @@ describe('POST /api/games', () => {
     expect(JSON.parse(stored ?? '')).toEqual({ title: 'Capitals', questions: [question] });
   });
 
+  it('limits how many games one host creates', async () => {
+    const client = await host();
+    const quizId = await quiz(client);
+    for (let i = 0; i < 30; i += 1) await client.post('/api/games').send({ quizId }).expect(201);
+    const refused = await client.post('/api/games').send({ quizId }).expect(429);
+    expect(refused.body).toMatchObject({ code: 'RATE_LIMITED' });
+    const other = await host();
+    await other
+      .post('/api/games')
+      .send({ quizId: await quiz(other) })
+      .expect(201);
+  });
+
   it('refuses drafts, strangers and nonsense', async () => {
     const client = await host();
     const draft = await client.post('/api/games').send({ quizId: await quiz(client, false) });

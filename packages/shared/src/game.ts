@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Question, QuestionType } from './quiz.js';
+import { QUIZ_LIMITS, type Question, type QuestionType } from './quiz.js';
 
 export const GAME_LIMITS = {
   players: 600,
@@ -104,7 +104,11 @@ export type HostRole = 'control' | 'projector';
 const objectId = z.string().regex(/^[a-f0-9]{24}$/, 'Invalid id');
 const code = z.string().regex(/^\d{6}$/, 'A game code has 6 digits');
 const playerId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Invalid player');
-const qIndex = z.number().int().min(0);
+const qIndex = z
+  .number()
+  .int()
+  .min(0)
+  .max(QUIZ_LIMITS.questions - 1);
 /** Stays the same when a client repeats a request, so that the server can recognise it. */
 const clientMsgId = z.uuid();
 

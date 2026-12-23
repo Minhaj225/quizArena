@@ -311,3 +311,18 @@ describe('a replica that has just died', () => {
     }
   });
 });
+
+describe('one phone that joins twice', () => {
+  it('only gets the results of the last name', async () => {
+    const { gameId, code } = await game();
+    const { host } = await attached(gameId);
+    const phone = await playerOn(server);
+    await join(phone, code, 'Ana');
+    await join(phone, code, 'Ana B');
+    await startNow(host, gameId);
+    await host.get('question:close', { gameId, qIndex: 0 });
+    await phone.saw('player:result');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(phone.all('player:result')).toHaveLength(1);
+  });
+});

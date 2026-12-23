@@ -4,6 +4,7 @@ import {
   AttachSchema,
   isNewer,
   JoinSchema,
+  QuestionRefSchema,
   RejoinSchema,
   type GamePhase,
 } from '../src/index.js';
@@ -51,5 +52,14 @@ describe('payload schemas', () => {
     ['a missing token', RejoinSchema, { code: '123456', playerId: 'p' }],
   ])('rejects %s', (_name, schema, payload) => {
     expect(schema.safeParse(payload).success).toBe(false);
+  });
+});
+
+describe('question numbers', () => {
+  it('cannot be higher than a quiz can have', () => {
+    expect(QuestionRefSchema.safeParse({ gameId, qIndex: 49 }).success).toBe(true);
+    expect(QuestionRefSchema.safeParse({ gameId, qIndex: 50 }).success).toBe(false);
+    const answer = { gameId, optionIds: ['a'], clientMsgId };
+    expect(AnswerSchema.safeParse({ ...answer, qIndex: 50_000_000 }).success).toBe(false);
   });
 });

@@ -185,6 +185,35 @@ describe.concurrent('recovering from a crash', () => {
   });
 });
 
+describe.concurrent('a timer that has failed for good', () => {
+  it('does not stand in the way of a new one', async () => {
+    const redis = createRedis(TEST_REDIS_URL, undefined, logger);
+    const prefix = `test-${randomUUID()}`;
+    let runs = 0;
+    let broken = true;
+    const timers = createTimers({
+      redis,
+      logger,
+      prefix,
+      onDue: () => {
+        runs += 1;
+        return broken ? Promise.reject(new Error('OOM')) : Promise.resolve();
+      },
+    });
+    const queue = new Queue('game-timers', { connection: redis, prefix });
+    closers.push(
+      () => redis.quit(),
+      () => queue.obliterate({ force: true }).then(() => queue.close()),
+      () => timers.close(),
+    );
+    await timers.schedule('g', 0, 0);
+    await vi.waitFor(async () => expect(await queue.getFailedCount()).toBe(1), 10_000);
+    broken = false;
+    await timers.schedule('g', 0, 0);
+    await vi.waitFor(() => expect(runs).toBe(6), 2000);
+  }, 15_000);
+});
+
 describe.concurrent('the end', () => {
   it('reveals a running question first', async () => {
     const s = setup();

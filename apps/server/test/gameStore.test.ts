@@ -426,3 +426,17 @@ describe('expiry', () => {
     expect(ttl).toBeLessThanOrEqual(3600);
   });
 });
+
+describe('a question number far out of range', () => {
+  // The work must not grow with the number: a host could stop both replicas with one message.
+  it.each(['close', 'next'] as const)('costs nothing in %s', async (step) => {
+    const connection = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
+    const games = createGameStore(connection);
+    const gameId = randomBytes(12).toString('hex');
+    await games.create({ gameId, hostId: 'h', quizId: 'q', quiz: { title: 'T', questions: [] } });
+    const startedAt = Date.now();
+    expect(await games[step](gameId, 1_000_000)).toEqual({ changed: false });
+    expect(Date.now() - startedAt).toBeLessThan(300);
+    await connection.quit();
+  });
+});

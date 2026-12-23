@@ -26,6 +26,10 @@ describe('normaliseNickname', () => {
     'An\u0007a',
     '\u202eanA',
     '\u200d\u200d',
+    '\u3164\u3164',
+    '\u2800\u2800',
+    '\uffa0\uffa0',
+    '\u115f\u1160',
   ])('rejects %j', (raw) => expect(accepted(raw)).toBe('NICKNAME_REJECTED'));
 
   it.each(['sh1t', 'fuuuck', 'b1tch', 'Harshit fuck', 'bullshit', 'Dick'])('rejects %s', (raw) => {
@@ -37,6 +41,11 @@ describe('normaliseNickname', () => {
       ' ',
     ),
   )('accepts the real name %s', (name) => expect(accepted(name)).toBe(name));
+});
+
+it('accepts emoji', () => {
+  expect(normaliseNickname('Ana \u2764\ufe0f')).toMatchObject({ ok: true });
+  expect(normaliseNickname('\ufe0f\ufe0f')).toMatchObject({ ok: false });
 });
 
 describe('nicknameKey', () => {

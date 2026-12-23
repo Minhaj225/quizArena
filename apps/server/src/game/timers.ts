@@ -52,6 +52,9 @@ export function createTimers(deps: {
 
   async function schedule(gameId: string, qIndex: number, delayMs: number): Promise<void> {
     const options = { jobId: jobId(gameId, qIndex), delay: Math.max(0, delayMs) };
+    // A failed job is kept for a week, and would silently take the place of the new one.
+    const existing = await queue.getJob(options.jobId);
+    if (await existing?.isFailed()) await existing?.remove();
     await queue.add('close-question', { gameId, qIndex }, options);
   }
 
