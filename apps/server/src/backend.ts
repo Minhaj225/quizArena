@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { NAMESPACES } from '@quizarena/shared';
 import type { Redis } from 'ioredis';
 import { atMost } from './atMost.js';
 import type { Config } from './config.js';
@@ -11,6 +12,7 @@ import { createMailer, type Mailer } from './infra/mailer.js';
 import { createRedis } from './infra/redis.js';
 import { createJobs, type JobTiming } from './jobs/jobs.js';
 import type { Logger } from './logger.js';
+import { createMetrics } from './metrics.js';
 import { createSendReport } from './results/report.js';
 import { createSaveGame } from './results/saveGame.js';
 import { createBroadcaster } from './socket/broadcaster.js';
@@ -78,11 +80,31 @@ export function createBackend(deps: {
     out: createBroadcaster(io),
     logger,
   });
-  registerNamespaces(io, { config, logger, redis: pub, service });
+  const metrics = createMetrics({
+    config,
+    logger,
+    sockets: () => ({
+      play: io.of(NAMESPACES.play).sockets.size,
+      host: io.of(NAMESPACES.host).sockets.size,
+    }),
+    games: async () => {
+      const { running, unsaved } = await store.activeGames();
+      return { running: running.length, unsaved: unsaved.length };
+    },
+    queues: async () => {
+      const [timer, others] = await Promise.all([timers.counts(), jobs.counts()]);
+      return { ...timer, ...others };
+    },
+  });
+  registerNamespaces(io, {
+    ...{ config, logger, redis: pub, service },
+    onAnswer: metrics.answered,
+  });
 
   const app = createApp({
     config,
     logger,
+    metrics,
     readiness: { redis: () => pub.ping().then((r) => r === 'PONG'), mongo: mongoReady },
     api: createApi({
       ...{ config, redis: pub, store },

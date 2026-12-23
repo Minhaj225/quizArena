@@ -3,6 +3,8 @@ import type { Redis } from 'ioredis';
 import { atMost } from '../atMost.js';
 import { PermanentMailError } from '../infra/mailer.js';
 import type { Logger } from '../logger.js';
+import type { QueueCounts } from '../metrics.js';
+import { countJobs } from './countJobs.js';
 
 const DAY_SEC = 86_400;
 /** Longer than a save or an email takes. One that hangs is taken over by the other replica. */
@@ -28,6 +30,7 @@ export type Jobs = {
   report: (gameId: string, opts?: { again: true }) => Promise<void>;
   /** Starts the save of every finished game that is not saved and has no job at work. */
   sweep: () => Promise<void>;
+  counts: () => Promise<Record<string, QueueCounts>>;
   /** Takes no new jobs and, unless forced, gives the running ones a moment to finish. */
   close: (opts?: { force?: boolean }) => Promise<void>;
 };
@@ -123,6 +126,10 @@ export function createJobs(
       await emails.add('email-report', job, { jobId: `${gameId}-report${suffix}` });
     },
     sweep,
+    async counts() {
+      const [persisting, mailing] = await Promise.all([countJobs(saves), countJobs(emails)]);
+      return { 'game-persist': persisting, email: mailing };
+    },
     async close({ force = false } = {}) {
       clearInterval(timer);
       const stopped = Promise.all([saver.close(force), sender.close(force)]);
