@@ -1,24 +1,35 @@
 import { publishProblems, type QuizDto } from '@quizarena/shared';
 import { useEffect, useEffectEvent, useReducer, useState } from 'react';
 import { useParams } from 'react-router';
-import { useGetQuizQuery, usePublishQuizMutation, useUpdateQuizMutation } from '../api/api';
+import {
+  useGetMeQuery,
+  useGetQuizQuery,
+  usePublishQuizMutation,
+  useUpdateQuizMutation,
+} from '../api/api';
 import { errorMessage } from '../api/baseQuery';
 import { Button } from '../components/Button';
 import { PageSkeleton } from '../components/RequireAuth';
+import { clearDraft, draftKey, loadDraft, storeDraft } from '../editor/draftStore';
 import { editorReducer, initEditor, type Draft } from '../editor/editorReducer';
 import { PublishBar } from '../editor/PublishBar';
 import { QuestionEditorCard } from '../editor/QuestionEditorCard';
 import { QuestionList } from '../editor/QuestionList';
 import { QuizMetaForm } from '../editor/QuizMetaForm';
+import { enqueueSave, registerEditor } from '../editor/saveQueue';
 import { useAutosave } from '../editor/useAutosave';
 import { NotFoundPage } from './NotFoundPage';
 
 export function EditorPage() {
   const { id = '' } = useParams();
+  const { data: user } = useGetMeQuery();
   const { currentData: quiz, error, isFetching, refetch } = useGetQuizQuery(id);
 
   // The key gives every quiz its own editor state, read once from the loaded quiz.
-  if (quiz) return <Editor key={quiz.id} quiz={quiz} />;
+  if (quiz && user) {
+    const storageKey = draftKey(user.id, quiz.id);
+    return <Editor key={storageKey} quiz={quiz} storageKey={storageKey} />;
+  }
   if (error && 'status' in error && error.status === 404) {
     return <NotFoundPage what="Quiz" to="/dashboard" label="Go to your quizzes" />;
   }
@@ -37,8 +48,10 @@ export function EditorPage() {
 
 const DEMOTED = 'Moved back to draft: finish the questions, then publish again.';
 
-function Editor({ quiz }: { quiz: QuizDto }) {
-  const [{ draft, selectedId, revision }, dispatch] = useReducer(editorReducer, quiz, initEditor);
+function Editor({ quiz, storageKey }: { quiz: QuizDto; storageKey: string }) {
+  const [{ draft, selectedId, revision }, dispatch] = useReducer(editorReducer, quiz, (loaded) =>
+    initEditor(loaded, loadDraft(storageKey)),
+  );
   const [updateQuiz] = useUpdateQuizMutation();
   const [publishQuiz] = usePublishQuizMutation();
   const [publishing, setPublishing] = useState(false);
@@ -47,10 +60,16 @@ function Editor({ quiz }: { quiz: QuizDto }) {
 
   async function save(body: Draft) {
     const wasPublished = quiz.status === 'published';
-    const { status } = await updateQuiz({ id: quiz.id, body }).unwrap();
+    const { status } = await enqueueSave(quiz.id, () => updateQuiz({ id: quiz.id, body }).unwrap());
+    clearDraft(storageKey, body);
     if (wasPublished && status === 'draft') setMessage(DEMOTED);
   }
   const { status: saveStatus, flush } = useAutosave({ draft, revision, save });
+
+  useEffect(() => {
+    if (revision > 0) storeDraft(storageKey, draft);
+  }, [revision, draft, storageKey]);
+  useEffect(() => registerEditor(flush), [flush]);
 
   async function publish() {
     setMessage(null);

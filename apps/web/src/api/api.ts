@@ -50,25 +50,13 @@ export const api = createApi({
     updateQuiz: build.mutation<QuizDto, { id: string; body: UpdateQuizBody }>({
       query: ({ id, body }) => ({ url: `/quizzes/${id}`, method: 'PATCH', body }),
       invalidatesTags: (quiz) => (quiz ? [QUIZ_LIST] : []),
-      // The cache changes at once, so an editor reopened during the request shows the edit.
       onQueryStarted: async ({ id, body }, { dispatch, queryFulfilled }) => {
-        const { updateQueryData } = api.util;
-        const edit = dispatch(
-          updateQueryData('getQuiz', id, (quiz) => void Object.assign(quiz, body)),
+        const { data } = (await queryFulfilled.catch(() => null)) ?? {};
+        if (!data) return;
+        const saved = { ...body, status: data.status, updatedAt: data.updatedAt };
+        dispatch(
+          api.util.updateQueryData('getQuiz', id, (quiz) => void Object.assign(quiz, saved)),
         );
-        try {
-          const { status, updatedAt } = (await queryFulfilled).data;
-          // Not the content: a newer edit may be in the cache already.
-          dispatch(
-            updateQueryData(
-              'getQuiz',
-              id,
-              (quiz) => void Object.assign(quiz, { status, updatedAt }),
-            ),
-          );
-        } catch {
-          edit.undo();
-        }
       },
     }),
     deleteQuiz: build.mutation<null, string>({
@@ -81,7 +69,20 @@ export const api = createApi({
     }),
     publishQuiz: build.mutation<QuizDto, string>({
       query: (id) => ({ url: `/quizzes/${id}/publish`, method: 'POST' }),
-      invalidatesTags: (quiz) => (quiz ? [QUIZ_LIST, { type: 'Quiz', id: quiz.id }] : []),
+      invalidatesTags: (quiz) => (quiz ? [QUIZ_LIST] : []),
+      // Not by loading the quiz again: that reply could be older than an edit saved meanwhile.
+      onQueryStarted: async (id, { dispatch, queryFulfilled }) => {
+        const { data } = (await queryFulfilled.catch(() => null)) ?? {};
+        if (!data) return;
+        const { status, updatedAt } = data;
+        dispatch(
+          api.util.updateQueryData(
+            'getQuiz',
+            id,
+            (quiz) => void Object.assign(quiz, { status, updatedAt }),
+          ),
+        );
+      },
     }),
   }),
 });

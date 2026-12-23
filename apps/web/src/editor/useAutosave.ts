@@ -5,7 +5,7 @@ export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
 
 /**
  * Saves the draft after `delayMs` without edits, one request at a time. `revision` must change with
- * every edit. `flush` saves right away and answers whether everything is saved.
+ * every edit; 0 is what the server already has. `flush` saves right away and answers whether everything is saved.
  */
 export function useAutosave(opts: {
   draft: Draft;
@@ -19,16 +19,18 @@ export function useAutosave(opts: {
     latest.current = { draft, revision, save };
   });
 
-  const savedRevision = useRef(revision);
+  const savedRevision = useRef(0);
+  const sendingRevision = useRef(0);
   const running = useRef<Promise<boolean> | null>(null);
   // What the status is made of. The refs above are the truth for the async code.
-  const [view, setView] = useState({ saved: revision, saving: false, failed: false });
+  const [view, setView] = useState({ saved: 0, saving: false, failed: false });
 
   /** Sends the current draft. Edits made meanwhile stay unsaved. */
   const saveOnce = useCallback((): Promise<boolean> => {
     const { draft: sent, revision: sentRevision, save: send } = latest.current;
+    sendingRevision.current = sentRevision;
     setView((v) => ({ ...v, saving: true, failed: false }));
-    running.current = send(sent)
+    const run = send(sent)
       .then(
         () => {
           savedRevision.current = sentRevision;
@@ -37,11 +39,13 @@ export function useAutosave(opts: {
         () => false,
       )
       .then((ok) => {
-        running.current = null;
+        // Leaving during a save starts another one, which must stay visible to flush().
+        if (running.current === run) running.current = null;
         setView({ saved: savedRevision.current, saving: false, failed: !ok });
         return ok;
       });
-    return running.current;
+    running.current = run;
+    return run;
   }, []);
 
   const flush = useCallback(async (): Promise<boolean> => {
@@ -65,7 +69,15 @@ export function useAutosave(opts: {
     return () => clearTimeout(timer);
   }, [revision, delayMs, saveOnce]);
 
-  useEffect(() => () => void flush(), [flush]);
+  useEffect(
+    () => () => {
+      const { revision: last } = latest.current;
+      const sending = running.current !== null && sendingRevision.current === last;
+      // Does not wait for a running save: `save` has to keep them in order.
+      if (last !== savedRevision.current && !sending) void saveOnce();
+    },
+    [saveOnce],
+  );
 
   const dirty = view.saved !== revision;
   const status = view.saving ? 'saving' : !dirty ? 'saved' : view.failed ? 'error' : 'dirty';

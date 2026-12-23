@@ -157,6 +157,52 @@ describe('useAutosave', () => {
     expect(t.saved()).toEqual(['v1']);
   });
 
+  it('sends newer edits at once when leaving during a save', async () => {
+    const server = manualSave();
+    const t = setup(server.save);
+    t.edit();
+    await wait(3000);
+    t.edit();
+    t.unmount();
+    expect(t.saved()).toEqual(['v1', 'v2']);
+    await server.succeed();
+    await server.succeed();
+    await wait(10_000);
+    expect(t.saved()).toEqual(['v1', 'v2']);
+  });
+
+  it('sends each edit once when leaving during a flush', async () => {
+    const server = manualSave();
+    const t = setup(server.save);
+    t.edit();
+    act(() => void t.flush());
+    t.edit();
+    t.unmount();
+    await server.succeed();
+    await wait(0);
+    expect(t.saved()).toEqual(['v1', 'v2']);
+  });
+
+  it('does not repeat a running save that already has the latest edit', async () => {
+    const server = manualSave();
+    const t = setup(server.save);
+    t.edit();
+    await wait(3000);
+    t.unmount();
+    await server.succeed();
+    expect(t.saved()).toEqual(['v1']);
+  });
+
+  it('treats a draft that starts with edits as unsaved', async () => {
+    const save = vi.fn(() => Promise.resolve());
+    const draft = { title: 'restored', description: '', questions: [] };
+    const hook = renderHook(() => useAutosave({ draft, revision: 1, save }));
+    expect(hook.result.current.status).toBe('dirty');
+    await wait(3000);
+    expect(save).toHaveBeenCalledOnce();
+    expect(hook.result.current.status).toBe('saved');
+  });
+
   it('sends nothing when leaving without unsaved edits', async () => {
     const t = setup();
     t.edit();

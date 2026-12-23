@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { api, useGetMeQuery, useLogoutMutation } from '../api/api';
 import { errorMessage } from '../api/baseQuery';
+import { settleSaves } from '../editor/saveQueue';
 import { useAppDispatch } from '../store';
 import { Button } from './Button';
 
@@ -19,10 +20,17 @@ export function RequireAuth() {
   } = useGetMeQuery(undefined, {
     skip: loggedOut,
   });
-  const [logout, { isLoading: isLoggingOut, isError: logoutFailed }] = useLogoutMutation();
+  const [logout, { isError: logoutFailed }] = useLogoutMutation();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   async function handleLogout() {
-    const { error: failure } = await logout();
+    setIsLoggingOut(true);
+    // Before the cookies are gone, because afterwards the server refuses to save.
+    const saved = await settleSaves();
+    const proceed =
+      saved || window.confirm('Your latest changes could not be saved. Log out anyway?');
+    const { error: failure } = proceed ? await logout() : { error: 'cancelled' };
+    setIsLoggingOut(false);
     if (failure) return;
     setLoggedOut(true);
     // The next host on this browser must not see this one's quizzes.

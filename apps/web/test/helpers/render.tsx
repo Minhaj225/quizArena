@@ -28,6 +28,7 @@ export const loggedOut: Handlers = {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 

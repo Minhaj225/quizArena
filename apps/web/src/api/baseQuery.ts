@@ -14,7 +14,12 @@ const REFRESH: FetchArgs = { url: '/auth/refresh', method: 'POST' };
 /** A 401 from these is the answer itself, not an expired access token. */
 const NO_REFRESH = ['/auth/login', '/auth/register', '/auth/logout'];
 
-const send = fetchBaseQuery({ baseUrl: `${config.apiUrl}/api`, credentials: 'include' });
+const send = fetchBaseQuery({
+  baseUrl: `${config.apiUrl}/api`,
+  credentials: 'include',
+  // Saves wait for each other, so one that never ends would block all later ones.
+  timeout: 20_000,
+});
 
 /** Repeats a request once after refreshing an expired access token. */
 export function baseQueryWithRefresh(

@@ -6,7 +6,7 @@ export type Draft = { title: string; description: string; questions: Question[] 
 export type EditorState = {
   draft: Draft;
   selectedId: string | null;
-  /** Goes up with every change of content, so autosave can tell what has been saved. */
+  /** 0 is what the server has. Goes up with every change of content. */
   revision: number;
 };
 
@@ -24,11 +24,13 @@ export type EditorAction =
   | { type: 'optionChanged'; id: string; optionId: string; text: string }
   | { type: 'optionDeleted' | 'correctToggled'; id: string; optionId: string };
 
-export function initEditor({ title, description, questions }: QuizDto): EditorState {
+/** `unsaved` holds edits from an earlier visit that the server never got. */
+export function initEditor(quiz: QuizDto, unsaved: Draft | null = null): EditorState {
+  const { title, description, questions } = unsaved ?? quiz;
   return {
     draft: { title, description, questions },
     selectedId: questions[0]?.id ?? null,
-    revision: 0,
+    revision: unsaved ? 1 : 0,
   };
 }
 

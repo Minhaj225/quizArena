@@ -120,22 +120,22 @@ describe('updateQuiz and the cached quiz', () => {
   const cached = (store: ReturnType<typeof createStore>) =>
     getQuiz.select('q1')(store.getState()).data;
 
-  it('shows the edit at once and takes only the status from the reply', async () => {
+  it('changes when the server has accepted the edit', async () => {
     stubFetch({
       'GET /api/quizzes/q1': () => ({ body: quiz }),
       'PATCH /api/quizzes/q1': () => ({
-        body: { ...quiz, title: 'As stored', status: 'draft', updatedAt: 'later' },
+        body: { ...quiz, title: 'New', status: 'draft', updatedAt: 'later' },
       }),
     });
     const store = createStore();
     await store.dispatch(getQuiz.initiate('q1'));
     const saving = store.dispatch(updateQuiz.initiate({ id: 'q1', body: { title: 'New' } }));
-    expect(cached(store)?.title).toBe('New');
+    expect(cached(store)?.title).toBe('Geography');
     await saving;
     expect(cached(store)).toMatchObject({ title: 'New', status: 'draft', updatedAt: 'later' });
   });
 
-  it('undoes the edit when saving fails', async () => {
+  it('stays as it was when saving fails', async () => {
     stubFetch({
       'GET /api/quizzes/q1': () => ({ body: quiz }),
       'PATCH /api/quizzes/q1': () => ({ status: 500, body: {} }),
@@ -143,6 +143,19 @@ describe('updateQuiz and the cached quiz', () => {
     const store = createStore();
     await store.dispatch(getQuiz.initiate('q1'));
     await store.dispatch(updateQuiz.initiate({ id: 'q1', body: { title: 'New' } }));
-    await waitFor(() => expect(cached(store)?.title).toBe('Geography'));
+    expect(cached(store)).toEqual(quiz);
+  });
+
+  it('takes the status from a publish without loading the quiz again', async () => {
+    const calls = stubFetch({
+      'GET /api/quizzes/q1': () => ({ body: { ...quiz, status: 'draft' } }),
+      'POST /api/quizzes/q1/publish': () => ({ body: { ...quiz, updatedAt: 'later' } }),
+    });
+    const store = createStore();
+    await store.dispatch(getQuiz.initiate('q1'));
+    await store.dispatch(api.endpoints.publishQuiz.initiate('q1'));
+    expect(cached(store)).toMatchObject({ status: 'published', updatedAt: 'later' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(count(calls, 'GET /api/quizzes/q1')).toBe(1);
   });
 });

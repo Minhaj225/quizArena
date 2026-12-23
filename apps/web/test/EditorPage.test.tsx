@@ -6,8 +6,8 @@ import {
   type UpdateQuizBody,
 } from '@quizarena/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { count, loggedIn, renderApp, type Handlers } from './helpers/render';
+import { describe, expect, it, vi } from 'vitest';
+import { ana, count, loggedIn, renderApp, unauthorized, type Handlers } from './helpers/render';
 
 const PATCH = 'PATCH /api/quizzes/quiz1';
 const PUBLISH = 'POST /api/quizzes/quiz1/publish';
@@ -220,5 +220,126 @@ describe('publishing', () => {
     await user.click(publish());
     await screen.findByText('Published');
     expect(screen.queryByText(/Moved back to draft/)).toBeNull();
+  });
+});
+
+describe('unsaved work', () => {
+  const titleField = () => screen.findByLabelText<HTMLInputElement>('Title');
+  type User = Awaited<ReturnType<typeof open>>['user'];
+  const leave = (user: User) => user.click(screen.getByRole('link', { name: 'QuizArena' }));
+  const reopen = async (user: User) =>
+    user.click(await screen.findByRole('link', { name: /^Geography/ }));
+  const logOut = (user: User) => user.click(screen.getByRole('button', { name: 'Log out' }));
+
+  /** The PATCH handler, but every reply waits until `release` is called. */
+  function slowSaves(handlers: Handlers) {
+    const reply = handlers[PATCH];
+    const waiting: (() => void)[] = [];
+    handlers[PATCH] = async (call) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return reply?.(call) ?? {};
+    };
+    return {
+      release: async () => {
+        await waitFor(() => expect(waiting).toHaveLength(1));
+        waiting.shift()?.();
+      },
+    };
+  }
+
+  it('is saved before logging out', async () => {
+    const handlers = server();
+    handlers['POST /api/auth/logout'] = () => ({ status: 204 });
+    const { user, calls } = await open(handlers);
+    await user.type(await titleField(), '!');
+    await logOut(user);
+    await screen.findByRole('link', { name: 'Host a quiz' });
+    const writes = calls.map((c) => c.key).filter((key) => !key.startsWith('GET'));
+    expect(writes).toEqual([PATCH, 'POST /api/auth/logout']);
+  });
+
+  it('asks before logging out when it cannot be saved', async () => {
+    const handlers = server();
+    handlers[PATCH] = () => ({ status: 500, body: {} });
+    handlers['POST /api/auth/logout'] = () => ({ status: 204 });
+    const confirm = vi.fn(() => false);
+    const { user, calls } = await open(handlers);
+    vi.stubGlobal('confirm', confirm);
+    await user.type(await titleField(), '!');
+    await logOut(user);
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(count(calls, 'POST /api/auth/logout')).toBe(0);
+    expect((await titleField()).value).toBe('Geography!');
+    confirm.mockReturnValue(true);
+    await logOut(user);
+    await screen.findByRole('link', { name: 'Host a quiz' });
+  });
+
+  it('survives leaving during a slow save, and later edits win', async () => {
+    const handlers = server();
+    const { release } = slowSaves(handlers);
+    const { user, calls } = await open(handlers);
+    await user.type(await titleField(), 'A');
+    save();
+    await user.type(await titleField(), 'B');
+    await leave(user);
+    await reopen(user);
+    expect((await titleField()).value).toBe('GeographyAB');
+    await user.type(await titleField(), 'C');
+    save();
+    // One at a time and in order, although two editors sent them.
+    for (const titles of [['A'], ['A', 'AB'], ['A', 'AB', 'ABC']]) {
+      await waitFor(() =>
+        expect(patches(calls).map((b) => b.title)).toEqual(titles.map((t) => `Geography${t}`)),
+      );
+      await release();
+    }
+    await saved();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(patches(calls)).toHaveLength(3);
+  });
+
+  it('survives leaving after a failed save', async () => {
+    const handlers = server();
+    const working = handlers[PATCH] as NonNullable<Handlers[string]>;
+    handlers[PATCH] = () => ({ status: 500, body: {} });
+    const { user, calls } = await open(handlers);
+    await user.type(await titleField(), '!');
+    await leave(user);
+    await reopen(user);
+    expect((await titleField()).value).toBe('Geography!');
+    expect(saveStatus()).toBe('Unsaved changes');
+    handlers[PATCH] = working;
+    save();
+    await saved();
+    expect(patches(calls).at(-1)?.title).toBe('Geography!');
+
+    // Saved now, so the server's version counts again.
+    expect(Object.keys(sessionStorage)).toEqual([]);
+  });
+
+  it.each([
+    ['restored for the same host', 'u1', 'Geography!'],
+    ['not shown to another host', 'u2', 'Geography'],
+  ])('is %s after the session ended', async (_name, nextId, expected) => {
+    const handlers = server();
+    const working = handlers[PATCH] as NonNullable<Handlers[string]>;
+    let me: object | null = ana;
+    handlers['GET /api/auth/me'] = () => (me ? { body: me } : unauthorized);
+    handlers['POST /api/auth/refresh'] = () => unauthorized;
+    handlers['POST /api/auth/login'] = () => {
+      me = { ...ana, id: nextId };
+      handlers[PATCH] = working;
+      return { body: me };
+    };
+    const { user } = await open(handlers);
+    me = null;
+    handlers[PATCH] = () => unauthorized;
+    await user.type(await titleField(), '!');
+    save();
+    await user.type(await screen.findByLabelText('Email'), 'ana@example.com');
+    await user.type(screen.getByLabelText('Password'), 'correct horse');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect((await titleField()).value).toBe(expected);
   });
 });
