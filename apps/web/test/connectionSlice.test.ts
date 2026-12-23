@@ -41,6 +41,14 @@ describe('connectionSlice', () => {
     expect(state).toMatchObject({ rttMs: 80, offsetMs: 2, instance: 'server-2' });
   });
 
+  it('keeps the clock offset until the new connection has measured one', () => {
+    const state = reduce(
+      actions.syncSampled({ sample: sample(5, 100), instance: 'server-1' }),
+      actions.connected(),
+    );
+    expect(state).toMatchObject({ offsetMs: 100, rttMs: null, instance: null });
+  });
+
   it('is reconnecting after a dropped connection', () => {
     expect(reduce(actions.disconnected('transport close')).status).toBe('reconnecting');
   });

@@ -1,9 +1,11 @@
 import type {
+  CreatedGame,
   CreateQuizBody,
   LoginBody,
   QuizDto,
   QuizSummaryDto,
   RegisterBody,
+  RoomInfo,
   UpdateQuizBody,
   UserDto,
 } from '@quizarena/shared';
@@ -67,6 +69,14 @@ export const api = createApi({
       query: (id) => ({ url: `/quizzes/${id}/duplicate`, method: 'POST' }),
       invalidatesTags: [QUIZ_LIST],
     }),
+    createGame: build.mutation<CreatedGame, string>({
+      query: (quizId) => ({ url: '/games', method: 'POST', body: { quizId } }),
+    }),
+    getRoom: build.query<RoomInfo, string>({
+      query: (code) => ({ url: `/rooms/${encodeURIComponent(code)}` }),
+      // A room can be locked or closed at any moment.
+      keepUnusedDataFor: 0,
+    }),
     publishQuiz: build.mutation<QuizDto, string>({
       query: (id) => ({ url: `/quizzes/${id}/publish`, method: 'POST' }),
       invalidatesTags: (quiz) => (quiz ? [QUIZ_LIST] : []),
@@ -109,4 +119,6 @@ export const {
   useDeleteQuizMutation,
   useDuplicateQuizMutation,
   usePublishQuizMutation,
+  useCreateGameMutation,
+  useLazyGetRoomQuery,
 } = api;

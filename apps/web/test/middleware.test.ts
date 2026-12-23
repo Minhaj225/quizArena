@@ -1,50 +1,33 @@
 import { configureStore } from '@reduxjs/toolkit';
-import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlaySocket } from '../src/socket/client';
-import { socketMiddleware } from '../src/socket/middleware';
+import { createSockets } from '../src/socket/sockets';
 import { connectionActions, connectionReducer } from '../src/store/connectionSlice';
-
-class FakeSocket extends EventEmitter {
-  connected = false;
-  active = true;
-  io = new EventEmitter();
-  connect = vi.fn(() => this);
-  emitWithAck = vi.fn<(event: string, payload: { t0: number }) => Promise<unknown>>(() =>
-    Promise.resolve({ ok: true, data: { serverNow: Date.now(), instance: 'server-1' } }),
-  );
-  timeout = vi.fn(() => ({ emitWithAck: this.emitWithAck }));
-  open() {
-    this.connected = true;
-    this.emit('connect');
-  }
-  drop(reason = 'transport close') {
-    this.connected = false;
-    this.emit('disconnect', reason);
-  }
-}
+import { fakeSockets } from './helpers/fakeSocket';
 
 function setup() {
-  const socket = new FakeSocket();
-  const create = vi.fn(() => socket as unknown as PlaySocket);
+  const { play: socket, create } = fakeSockets();
+  const sockets = createSockets(create, {
+    url: 'http://api',
+    syncEveryMs: 5000,
+    renewLogin: () => Promise.resolve('LOGGED_OUT'),
+  });
   const store = configureStore({
     reducer: { connection: connectionReducer },
-    middleware: (getDefault) =>
-      getDefault().concat(socketMiddleware(create, { url: 'http://api', syncEveryMs: 5000 })),
+    middleware: (getDefault) => getDefault().concat(sockets.middleware),
   });
-  store.dispatch(connectionActions.connectRequested());
+  store.dispatch(connectionActions.connectRequested('play'));
   return { socket, store, create, state: () => store.getState().connection };
 }
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
 describe('socketMiddleware', () => {
   it('creates one socket and connects it', () => {
     const { socket, create, state } = setup();
-    expect(create).toHaveBeenCalledWith('http://api');
+    expect(create).toHaveBeenCalledWith('play', 'http://api');
     expect(socket.connect).toHaveBeenCalled();
     expect(state().status).toBe('connecting');
   });
@@ -111,7 +94,7 @@ describe('socketMiddleware', () => {
     const { socket, store, create } = setup();
     socket.open();
     socket.drop('io server disconnect');
-    store.dispatch(connectionActions.connectRequested());
+    store.dispatch(connectionActions.connectRequested('play'));
     expect(create).toHaveBeenCalledTimes(1);
     expect(socket.connect).toHaveBeenCalledTimes(2);
   });
@@ -119,7 +102,7 @@ describe('socketMiddleware', () => {
   it('keeps the connected state when reconnect is pressed while connected', () => {
     const { socket, store, state } = setup();
     socket.open();
-    store.dispatch(connectionActions.connectRequested());
+    store.dispatch(connectionActions.connectRequested('play'));
     expect(state().status).toBe('connected');
   });
 });

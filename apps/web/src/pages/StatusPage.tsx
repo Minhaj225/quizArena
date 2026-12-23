@@ -31,7 +31,7 @@ export function StatusPage() {
 
   // Here and not at startup, so the host pages do not hold a socket they never use.
   useEffect(() => {
-    if (status === 'idle') dispatch(connectionActions.connectRequested());
+    if (status === 'idle') dispatch(connectionActions.connectRequested('play'));
   }, [dispatch, status]);
 
   const rows = [
@@ -60,7 +60,7 @@ export function StatusPage() {
       </dl>
       <button
         type="button"
-        onClick={() => dispatch(connectionActions.connectRequested())}
+        onClick={() => dispatch(connectionActions.connectRequested('play'))}
         className="rounded-lg bg-indigo-700 px-4 py-3 font-semibold text-white focus-visible:outline-4 focus-visible:outline-indigo-400"
       >
         Reconnect

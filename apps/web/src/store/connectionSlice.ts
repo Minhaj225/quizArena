@@ -27,18 +27,24 @@ const connectionSlice = createSlice({
   name: 'connection',
   initialState,
   reducers: {
-    connectRequested(state) {
-      if (state.status !== 'connected') state.status = 'connecting';
-      state.lastError = null;
+    connectRequested: {
+      prepare: (namespace: 'play' | 'host') => ({ payload: namespace }),
+      reducer(state) {
+        if (state.status !== 'connected') state.status = 'connecting';
+        state.lastError = null;
+      },
+    },
+    disconnectRequested(state) {
+      state.status = 'idle';
     },
     connected(state) {
       state.status = 'connected';
       state.lastError = null;
-      // Old samples may come from another server or network, so start measuring again.
+      // Old samples may come from another server or network, so start measuring again. The offset
+      // stays until then, or a running countdown would jump.
       state.samples = [];
       state.instance = null;
       state.rttMs = null;
-      state.offsetMs = null;
     },
     disconnected(state, action: PayloadAction<string>) {
       state.status = action.payload === 'io client disconnect' ? 'idle' : 'reconnecting';
