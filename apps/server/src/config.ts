@@ -14,11 +14,24 @@ export type Config = {
   trustProxy: number;
   logLevel: string;
   metricsToken: string;
+  jwtAccessSecret: string;
+  accessTokenTtlSec: number;
+  refreshTokenTtlSec: number;
+  cookieSecure: boolean;
+  cookieSameSite: 'lax' | 'none';
 };
 
 export class ConfigError extends Error {}
 
 const required = z.string({ error: 'is required' });
+
+const SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 };
+
+/** "15m" → 900 */
+const duration = z
+  .string()
+  .regex(/^[1-9]\d*[smhd]$/, 'must look like 30s, 15m, 12h or 7d')
+  .transform((raw) => parseInt(raw, 10) * SECONDS[raw.slice(-1) as keyof typeof SECONDS]);
 
 const EnvSchema = z
   .object({
@@ -35,11 +48,21 @@ const EnvSchema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     METRICS_TOKEN: z.string().optional(),
+    JWT_ACCESS_SECRET: required.min(32, 'must have at least 32 characters'),
+    ACCESS_TOKEN_TTL: duration.prefault('15m'),
+    REFRESH_TOKEN_TTL: duration.prefault('7d'),
+    COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
+    COOKIE_SAMESITE: z.enum(['lax', 'none']).default('lax'),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.METRICS_TOKEN, {
     path: ['METRICS_TOKEN'],
     message: 'is required in production',
     // Report it together with other problems instead of only after they are fixed.
+    when: () => true,
+  })
+  .refine((env) => env.COOKIE_SAMESITE !== 'none' || env.COOKIE_SECURE === 'true', {
+    path: ['COOKIE_SECURE'],
+    message: 'must be true when COOKIE_SAMESITE is none, or browsers drop the cookies',
     when: () => true,
   });
 
@@ -64,5 +87,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
     metricsToken: e.METRICS_TOKEN ?? 'dev',
+    jwtAccessSecret: e.JWT_ACCESS_SECRET,
+    accessTokenTtlSec: e.ACCESS_TOKEN_TTL,
+    refreshTokenTtlSec: e.REFRESH_TOKEN_TTL,
+    cookieSecure: e.COOKIE_SECURE === 'true',
+    cookieSameSite: e.COOKIE_SAMESITE,
   };
 }

@@ -4,3 +4,7 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
+
+# argon2 ships prebuilt binaries, so its install script has nothing to do.
+ignoredBuiltDependencies:
+  - argon2

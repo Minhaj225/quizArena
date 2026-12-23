@@ -19,6 +19,7 @@ export async function startInstance(opts: {
     MONGODB_URI: 'mongodb://unused',
     REDIS_URL: opts.redisUrl,
     CORS_ORIGIN: 'http://localhost:5173',
+    JWT_ACCESS_SECRET: 'x'.repeat(32),
   });
   const logger = pino({ level: 'silent' });
   const pub = createRedis(config.redisUrl, config.redisPassword, logger);

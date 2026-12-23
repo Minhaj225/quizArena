@@ -5,6 +5,7 @@ const valid = {
   MONGODB_URI: 'mongodb://localhost:27017/quizarena',
   REDIS_URL: 'redis://localhost:6379',
   CORS_ORIGIN: 'http://localhost:5173',
+  JWT_ACCESS_SECRET: 'x'.repeat(32),
 };
 
 describe('loadConfig', () => {
@@ -21,6 +22,10 @@ describe('loadConfig', () => {
       trustProxy: 0,
       logLevel: 'info',
       metricsToken: 'dev',
+      accessTokenTtlSec: 900,
+      refreshTokenTtlSec: 604_800,
+      cookieSecure: false,
+      cookieSameSite: 'lax',
     });
     expect(config.instanceId).not.toBe('');
   });
@@ -47,5 +52,27 @@ describe('loadConfig', () => {
 
   it('rejects a CORS_ORIGIN that contains no origin', () => {
     expect(() => loadConfig({ ...valid, CORS_ORIGIN: ' , ' })).toThrow(/CORS_ORIGIN/);
+  });
+
+  it.each([undefined, 'x'.repeat(31)])('rejects JWT_ACCESS_SECRET %j', (secret) => {
+    expect(() => loadConfig({ ...valid, JWT_ACCESS_SECRET: secret })).toThrow(/JWT_ACCESS_SECRET/);
+  });
+
+  it('reads token lifetimes as seconds', () => {
+    const config = loadConfig({ ...valid, ACCESS_TOKEN_TTL: '30s', REFRESH_TOKEN_TTL: '12h' });
+    expect(config).toMatchObject({ accessTokenTtlSec: 30, refreshTokenTtlSec: 43_200 });
+  });
+
+  it.each(['15 minutes', '15', '0m'])('rejects the token lifetime %j', (ttl) => {
+    expect(() => loadConfig({ ...valid, ACCESS_TOKEN_TTL: ttl })).toThrow(/ACCESS_TOKEN_TTL/);
+  });
+
+  it('accepts SameSite=None only together with Secure, as browsers do', () => {
+    const none = { ...valid, COOKIE_SAMESITE: 'none' };
+    expect(() => loadConfig(none)).toThrow(/COOKIE_SECURE/);
+    expect(loadConfig({ ...none, COOKIE_SECURE: 'true' })).toMatchObject({
+      cookieSecure: true,
+      cookieSameSite: 'none',
+    });
   });
 });

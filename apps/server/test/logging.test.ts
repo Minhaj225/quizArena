@@ -9,6 +9,7 @@ const config = loadConfig({
   MONGODB_URI: 'mongodb://unused',
   REDIS_URL: 'redis://unused',
   CORS_ORIGIN: 'https://app.test',
+  JWT_ACCESS_SECRET: 'x'.repeat(32),
 });
 
 function setup() {
