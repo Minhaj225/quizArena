@@ -1,5 +1,6 @@
 import { jwtVerify, SignJWT } from 'jose';
 import type { Config } from '../config.js';
+import { ACCESS_COOKIE, readCookie } from './cookies.js';
 
 const ALGORITHM = 'HS256';
 const keyOf = (config: Config) => new TextEncoder().encode(config.jwtAccessSecret);
@@ -25,4 +26,13 @@ export async function verifyAccessToken(token: string, config: Config): Promise<
   } catch {
     return null;
   }
+}
+
+/** Identifies the host from a raw Cookie header: HTTP requests and socket handshakes alike. */
+export async function authenticate(
+  cookieHeader: string | undefined,
+  config: Config,
+): Promise<string | null> {
+  const token = readCookie(cookieHeader, ACCESS_COOKIE);
+  return token ? verifyAccessToken(token, config) : null;
 }

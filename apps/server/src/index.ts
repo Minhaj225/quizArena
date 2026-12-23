@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { Redis } from 'ioredis';
 import mongoose from 'mongoose';
 import { ConfigError, loadConfig, type Config } from './config.js';
+import { createApi } from './http/api.js';
 import { createApp } from './http/app.js';
 import { connectMongo, mongoReady } from './infra/mongo.js';
 import { createRedis } from './infra/redis.js';
@@ -31,6 +32,7 @@ const app = createApp({
   config,
   logger,
   readiness: { redis: () => pub.ping().then((r) => r === 'PONG'), mongo: mongoReady },
+  api: createApi({ config, redis: pub }),
 });
 const server = http.createServer(app);
 const io = createSocketServer(server, { config, logger, pub, sub });

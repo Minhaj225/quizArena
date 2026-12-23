@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import { corsOptions } from './cors.js';
+import { toHttpError } from './errors.js';
 
 export type ReadinessProbe = { redis: () => Promise<boolean>; mongo: () => Promise<boolean> };
 
@@ -32,8 +33,9 @@ export function createApp(deps: {
   config: Config;
   logger: Logger;
   readiness: ReadinessProbe;
+  api?: express.Router;
 }): express.Express {
-  const { config, logger, readiness } = deps;
+  const { config, logger, readiness, api } = deps;
   const app = express();
   app.set('trust proxy', config.trustProxy);
 
@@ -73,11 +75,19 @@ export function createApp(deps: {
     res.status(ready ? 200 : 503).json(body);
   });
 
+  if (api) app.use('/api', api);
+
   app.use((_req, res) => {
     res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'Route not found' });
   });
 
   const onError: ErrorRequestHandler = (err, req, res, next) => {
+    const known = toHttpError(err);
+    if (known && !res.headersSent) {
+      const { status, code, message, extra } = known;
+      res.status(status).json({ ok: false, code, message, ...extra });
+      return;
+    }
     req.log.error({ err }, 'unhandled request error');
     if (res.headersSent) return next(err);
     res.status(500).json({ ok: false, code: 'INTERNAL', message: 'Internal server error' });
