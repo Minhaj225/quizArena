@@ -5,7 +5,7 @@ import { model, Schema, type InferSchemaType } from 'mongoose';
 // virtual `id`. Contents are validated by QuestionSchema (zod) before they get here.
 const embedded = { _id: false, id: false } as const;
 
-const questionSchema = new Schema<Question>(
+export const questionSchema = new Schema<Question>(
   {
     id: { type: String, required: true },
     type: { type: String, enum: ['single', 'multi', 'tf'], required: true },
