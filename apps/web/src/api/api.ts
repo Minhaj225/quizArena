@@ -120,5 +120,5 @@ export const {
   useDuplicateQuizMutation,
   usePublishQuizMutation,
   useCreateGameMutation,
-  useLazyGetRoomQuery,
+  useGetRoomQuery,
 } = api;

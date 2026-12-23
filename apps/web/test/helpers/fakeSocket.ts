@@ -25,7 +25,11 @@ export class FakeSocket extends EventEmitter {
   }
 
   connect = vi.fn(() => {
-    if (this.autoOpen && !this.connected) queueMicrotask(() => this.open());
+    if (this.autoOpen && !this.connected) {
+      queueMicrotask(() => {
+        if (this.autoOpen) this.open();
+      });
+    }
     return this;
   });
   disconnect = vi.fn(() => {

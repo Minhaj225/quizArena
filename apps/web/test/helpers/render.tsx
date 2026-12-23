@@ -29,6 +29,7 @@ export const loggedOut: Handlers = {
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -54,9 +55,13 @@ export function stubFetch(handlers: Handlers): Call[] {
   return calls;
 }
 
-export function renderApp(path: string, handlers: Handlers) {
+export function renderApp(
+  path: string,
+  handlers: Handlers,
+  deps: Parameters<typeof createStore>[0] = {},
+) {
   const calls = stubFetch(handlers);
-  const store = createStore();
+  const store = createStore(deps);
   const view = render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[path]}>

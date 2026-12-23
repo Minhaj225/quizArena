@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { ANSWER_COLORS, AnswerShape } from '../components/AnswerShape';
 import { buttonClass } from '../components/Button';
+import { CodeForm } from '../game/CodeForm';
 
 export function LandingPage() {
   return (
@@ -14,9 +15,13 @@ export function LandingPage() {
           Write the questions, put them on the big screen, and watch the scores move after every
           answer.
         </p>
-        <Link to="/dashboard" className={buttonClass('primary', 'self-start px-6 text-lg')}>
-          Host a quiz
-        </Link>
+        <CodeForm />
+        <p className="flex flex-wrap items-center gap-3 text-ink-soft">
+          Running the quiz yourself?
+          <Link to="/dashboard" className={buttonClass('secondary', 'text-ink')}>
+            Host a quiz
+          </Link>
+        </p>
       </div>
       <div aria-hidden="true" className="grid min-h-72 grid-cols-2 gap-2 p-2">
         {ANSWER_COLORS.map((color, index) => (

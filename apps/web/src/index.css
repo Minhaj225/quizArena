@@ -12,6 +12,18 @@
   --color-answer-4: #6a3fc0;
 }
 
+@theme {
+  --animate-fade-late: fade-late 2.5s ease-in forwards;
+  @keyframes fade-late {
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+
 @layer base {
   body {
     @apply bg-paper text-ink;
