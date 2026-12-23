@@ -10,6 +10,7 @@ import type { Socket } from 'socket.io';
 import { GameError, type GameService } from '../../game/gameService.js';
 import { TOO_MANY_ATTEMPTS, type RateLimit } from '../../http/middleware/rateLimit.js';
 import type { Logger } from '../../logger.js';
+import type { Metrics } from '../../metrics.js';
 import { gameRoom, playerRoom, type PlayerSocketData } from '../broadcaster.js';
 import { on } from '../on.js';
 
@@ -17,9 +18,15 @@ const tooMany = () => new GameError(ErrorCode.RATE_LIMITED, TOO_MANY_ATTEMPTS);
 
 export function registerPlayer(
   socket: Socket,
-  deps: { service: GameService; joinsPerIp: RateLimit; ip: string; logger: Logger },
+  deps: {
+    service: GameService;
+    joinsPerIp: RateLimit;
+    ip: string;
+    logger: Logger;
+    onAnswer: Metrics['answered'];
+  },
 ): void {
-  const { service, joinsPerIp, ip, logger } = deps;
+  const { service, joinsPerIp, ip, logger, onAnswer } = deps;
   // Who is playing is remembered here. A payload cannot claim to be someone else.
   const data = socket.data as PlayerSocketData;
   const answers = new RateLimiterMemory({ points: 5, duration: 1 });
@@ -52,14 +59,21 @@ export function registerPlayer(
     return { snapshot: await takeSeat(gameId, payload.playerId) };
   });
 
-  on(socket, 'answer:submit', AnswerSchema, logger, async ({ gameId, qIndex, optionIds }) => {
-    await answers.consume(socket.id).catch(() => {
-      throw tooMany();
-    });
-    const { playerId } = data;
-    if (!playerId || data.gameId !== gameId) throw new GameError(ErrorCode.NOT_FOUND);
-    return service.submit({ gameId, playerId, qIndex, optionIds });
-  });
+  on(
+    socket,
+    'answer:submit',
+    AnswerSchema,
+    logger,
+    async ({ gameId, qIndex, optionIds }) => {
+      await answers.consume(socket.id).catch(() => {
+        throw tooMany();
+      });
+      const { playerId } = data;
+      if (!playerId || data.gameId !== gameId) throw new GameError(ErrorCode.NOT_FOUND);
+      return service.submit({ gameId, playerId, qIndex, optionIds });
+    },
+    onAnswer,
+  );
 
   socket.on('disconnect', () => {
     if (data.gameId) service.presenceChanged(data.gameId);

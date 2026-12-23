@@ -8,6 +8,7 @@ import type { Config } from '../config.js';
 import type { GameService } from '../game/gameService.js';
 import { createRateLimit } from '../http/middleware/rateLimit.js';
 import type { Logger } from '../logger.js';
+import type { Metrics } from '../metrics.js';
 import type { HostSocketData } from './broadcaster.js';
 import { clientIp } from './clientIp.js';
 import { registerHost } from './handlers/host.js';
@@ -60,10 +61,11 @@ export function registerNamespaces(
     logger: Logger;
     redis: Redis;
     service: GameService;
+    onAnswer: Metrics['answered'];
     now?: () => number;
   },
 ): void {
-  const { config, logger, redis, service, now = Date.now } = deps;
+  const { config, logger, redis, service, onAnswer, now = Date.now } = deps;
   const timeSync = { instanceId: config.instanceId, now, logger };
   const joinsPerIp = createRateLimit(redis, { name: 'join', points: 60, perSec: 60 });
 
@@ -73,7 +75,7 @@ export function registerNamespaces(
     logger.debug({ socketId: socket.id }, 'player socket connected');
     registerTimeSync(socket, timeSync);
     const ip = clientIp(socket.handshake, config.trustProxy);
-    registerPlayer(socket, { service, joinsPerIp, ip, logger });
+    registerPlayer(socket, { service, joinsPerIp, ip, logger, onAnswer });
   });
 
   const host = io.of(NAMESPACES.host);

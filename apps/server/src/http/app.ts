@@ -1,18 +1,24 @@
-import type { HealthResponse, ReadyResponse } from '@quizarena/shared';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { ErrorCode, type HealthResponse, type ReadyResponse } from '@quizarena/shared';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
+import type { Metrics } from '../metrics.js';
 import { corsOptions } from './cors.js';
-import { toHttpError } from './errors.js';
+import { HttpError, toHttpError } from './errors.js';
 
 export type ReadinessProbe = { redis: () => Promise<boolean>; mongo: () => Promise<boolean> };
 
 const PROBE_TIMEOUT_MS = 2000;
 
 const REDACTED = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest();
+/** Takes the same time wherever the difference is. Hashed, because the lengths must be equal. */
+const sameSecret = (a: string, b: string) => timingSafeEqual(sha256(a), sha256(b));
 
 /** A probe that throws, or never answers, counts as down. */
 async function check(probe: () => Promise<boolean>): Promise<'ok' | 'down'> {
@@ -34,8 +40,9 @@ export function createApp(deps: {
   logger: Logger;
   readiness: ReadinessProbe;
   api?: express.Router;
+  metrics?: Pick<Metrics, 'read'>;
 }): express.Express {
-  const { config, logger, readiness, api } = deps;
+  const { config, logger, readiness, api, metrics } = deps;
   const app = express();
   app.set('trust proxy', config.trustProxy);
 
@@ -74,6 +81,15 @@ export function createApp(deps: {
     };
     res.status(ready ? 200 : 503).json(body);
   });
+
+  if (metrics) {
+    app.get('/metrics', async (req, res) => {
+      if (!sameSecret(req.get('Authorization') ?? '', `Bearer ${config.metricsToken}`)) {
+        throw new HttpError(401, ErrorCode.UNAUTHORIZED, 'Wrong or missing token');
+      }
+      res.json(await metrics.read());
+    });
+  }
 
   if (api) app.use('/api', api);
 

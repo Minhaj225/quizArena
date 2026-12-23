@@ -1,5 +1,7 @@
 /** The last save of each quiz; resolves to whether it worked. */
 const tails = new Map<string, Promise<boolean>>();
+/** Quizzes whose last save failed. Their edits are only in this tab. */
+const failed = new Set<string>();
 let flushOpenEditor: (() => Promise<boolean>) | null = null;
 
 /**
@@ -13,11 +15,31 @@ export function enqueueSave<T>(quizId: string, send: () => Promise<T>): Promise<
     () => false,
   );
   tails.set(quizId, tail);
-  void tail.then(() => {
-    if (tails.get(quizId) === tail) tails.delete(quizId);
+  void tail.then((ok) => {
+    // Not after forgetSaves(), nor while a newer save is under way.
+    if (tails.get(quizId) !== tail) return;
+    tails.delete(quizId);
+    if (ok) failed.delete(quizId);
+    else failed.add(quizId);
   });
   return run;
 }
+
+/** The edits do not matter any more: of a quiz that was deleted, or of all after logging out. */
+export function forgetSaves(quizId?: string): void {
+  if (quizId === undefined) {
+    tails.clear();
+    failed.clear();
+  } else {
+    tails.delete(quizId);
+    failed.delete(quizId);
+  }
+}
+
+// Here and not in the editor, which may be closed by the time a save fails.
+window.addEventListener('beforeunload', (event) => {
+  if (failed.size > 0) event.preventDefault();
+});
 
 /** Lets settleSaves() reach the edits of the open editor. Returns the cleanup. */
 export function registerEditor(flush: () => Promise<boolean>): () => void {
@@ -31,5 +53,5 @@ export function registerEditor(flush: () => Promise<boolean>): () => void {
 export async function settleSaves(): Promise<boolean> {
   const flushed = (await flushOpenEditor?.()) ?? true;
   const results = await Promise.all(tails.values());
-  return flushed && results.every(Boolean);
+  return flushed && results.every(Boolean) && failed.size === 0;
 }

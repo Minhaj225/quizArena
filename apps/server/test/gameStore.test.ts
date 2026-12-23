@@ -7,10 +7,15 @@ import { createRedis } from '../src/infra/redis.js';
 import { TEST_REDIS_URL } from './helpers/startInstance.js';
 
 const redis = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
-afterAll(() => redis.disconnect());
+afterAll(async () => {
+  await redis.del(`${group}:games:active`);
+  redis.disconnect();
+});
 
 let time = 0;
-const store = createGameStore(redis, { now: () => time });
+/** Keeps these games out of the sweep of a dev server that uses the same Redis. */
+const group = `test-store-${process.pid}`;
+const store = createGameStore(redis, { now: () => time, group });
 const START = 1_800_000_000_000;
 const offline = { host: false, players: new Set<string>() };
 
@@ -130,7 +135,7 @@ describe('the answer window', () => {
   });
 
   it('uses the time of the Redis server', async () => {
-    const real = createGameStore(redis);
+    const real = createGameStore(redis, { group });
     const ana = await join('Ana');
     await real.start(gameId);
     const state = await real.state(gameId);
@@ -431,12 +436,129 @@ describe('a question number far out of range', () => {
   // The work must not grow with the number: a host could stop both replicas with one message.
   it.each(['close', 'next'] as const)('costs nothing in %s', async (step) => {
     const connection = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
-    const games = createGameStore(connection);
+    const games = createGameStore(connection, { group });
     const gameId = randomBytes(12).toString('hex');
     await games.create({ gameId, hostId: 'h', quizId: 'q', quiz: { title: 'T', questions: [] } });
     const startedAt = Date.now();
     expect(await games[step](gameId, 1_000_000)).toEqual({ changed: false });
     expect(Date.now() - startedAt).toBeLessThan(300);
     await connection.quit();
+  });
+});
+
+describe('a finished game', () => {
+  /** Ana answers both questions, Bob none, Cem joins late, Dan is removed. */
+  async function play() {
+    const [ana, bob, dan] = [await join('Ana'), await join('Bob'), await join('Dan')];
+    await store.start(gameId);
+    await openWindow(1234);
+    await submit(ana, ['b']);
+    await submit(dan, ['b']);
+    const cem = await join('Cem');
+    await store.close(gameId, 0);
+    await store.kick(gameId, dan);
+    await store.next(gameId, 0);
+    await openWindow(2000);
+    await submit(ana, ['a'], 1);
+    await submit(cem, ['c', 'a'], 1);
+    await store.close(gameId, 1);
+    return { ana, bob, cem };
+  }
+  const answersKey = (qIndex: number) => `g:{${gameId}}:a:${qIndex}`;
+  const ttls = async () =>
+    Promise.all((await redis.keys(`g:{${gameId}}:*`)).map((key) => redis.ttl(key)));
+
+  it('is available only once it has ended', async () => {
+    await play();
+    expect(await store.finished(gameId)).toBeNull();
+    expect(await store.finished('f'.repeat(24))).toBeNull();
+  });
+
+  it('has every player by rank, with their answers', async () => {
+    const { ana, bob, cem } = await play();
+    time += 5000;
+    const endedAt = time;
+    await store.end(gameId);
+    const game = await store.finished(gameId);
+    expect(game?.state).toMatchObject({ startedAt: START, endedAt, qIndex: 1, playerCount: 3 });
+    expect(game?.quiz.questions).toHaveLength(2);
+    const right = { optionIds: ['b'], correct: true, points: 969, responseMs: 1234 };
+    expect(game?.players).toEqual([
+      {
+        id: ana,
+        nickname: 'Ana',
+        fromQ: 0,
+        score: 969,
+        answers: [right, { optionIds: ['a'], correct: false, points: 0, responseMs: 2000 }],
+      },
+      {
+        id: cem,
+        nickname: 'Cem',
+        fromQ: 1,
+        score: 950,
+        answers: [null, { optionIds: ['a', 'c'], correct: true, points: 950, responseMs: 2000 }],
+      },
+      { id: bob, nickname: 'Bob', fromQ: 0, score: 0, answers: [null, null] },
+    ]);
+  });
+
+  it('accepts answers without a time, written by the version before', async () => {
+    const { ana } = await play();
+    const answer = JSON.parse((await redis.hget(answersKey(0), ana)) ?? '') as object;
+    await redis.hset(answersKey(0), ana, JSON.stringify({ ...answer, responseMs: undefined }));
+    await store.end(gameId);
+    const player = (await store.finished(gameId))?.players[0];
+    expect(player?.answers[0]).toMatchObject({ points: 969, responseMs: null });
+  });
+
+  it('is kept for a week until it is saved, and an hour after that', async () => {
+    const { ana } = await play();
+    expect((await store.activeGames()).running).toContain(gameId);
+    await store.end(gameId);
+    const ended = await store.activeGames();
+    expect(ended.unsaved).toContain(gameId);
+    expect(ended.running).not.toContain(gameId);
+    for (const ttl of await ttls()) expect(ttl).toBeGreaterThan(7 * 86_400 - 10);
+
+    await store.markSaved(gameId);
+    const { running, unsaved } = await store.activeGames();
+    expect([...running, ...unsaved]).not.toContain(gameId);
+    const left = await ttls();
+    expect(left.length).toBeGreaterThanOrEqual(9);
+    for (const ttl of left) {
+      expect(ttl).toBeGreaterThan(3500);
+      expect(ttl).toBeLessThanOrEqual(3600);
+    }
+    expect((await store.state(gameId))?.saved).toBe(true);
+    expect((await snapshotOf(ana)).podium?.[0]?.nickname).toBe('Ana');
+  });
+
+  it('is not listed again when the host ends it once more after saving', async () => {
+    await play();
+    await store.end(gameId);
+    await store.markSaved(gameId);
+    await store.end(gameId);
+    expect((await store.activeGames()).unsaved).not.toContain(gameId);
+  });
+
+  it('is listed even when it was created before there was a list', async () => {
+    await play();
+    await redis.srem(`${group}:games:active`, gameId);
+    await store.end(gameId);
+    expect((await store.activeGames()).unsaved).toContain(gameId);
+  });
+
+  it('leaves nothing behind when it expires before it is marked', async () => {
+    await play();
+    await redis.del(await redis.keys(`g:{${gameId}}:*`));
+    await store.markSaved(gameId);
+    expect(await redis.keys(`g:{${gameId}}:*`)).toEqual([]);
+  });
+
+  it('is forgotten when it has expired', async () => {
+    await redis.del(await redis.keys(`g:{${gameId}}:*`));
+    const { running, unsaved } = await store.activeGames();
+    expect([...running, ...unsaved]).not.toContain(gameId);
+    expect(await redis.sismember(`${group}:games:active`, gameId)).toBe(0);
   });
 });

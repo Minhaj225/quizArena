@@ -6,7 +6,7 @@ import { AnswerGrid } from './AnswerGrid';
 import { Countdown } from './Countdown';
 import { formatNumber } from './format';
 import { submitAnswer } from './gameThunks';
-import { Podium } from './Podium';
+import { AfterPodium, Podium } from './Podium';
 import { useCountdown } from './useCountdown';
 
 const LATE = 'Wait for the next question';
@@ -193,12 +193,12 @@ function GameOver({ snapshot }: { snapshot: PlayerSnapshot }) {
     <div className="flex flex-1 flex-col justify-center gap-8 p-4">
       <h1 className="text-center text-2xl font-extrabold wrap-anywhere">{title}</h1>
       <Podium players={podium ?? []} />
-      <div className="text-center">
-        <p className="text-3xl font-extrabold">
+      <AfterPodium places={podium?.length ?? 0}>
+        <span className="block text-3xl font-extrabold">
           Rank {me.rank} of {playerCount}
-        </p>
-        <p className="text-xl">{formatNumber(me.score)} points</p>
-      </div>
+        </span>
+        <span className="block text-xl">{formatNumber(me.score)} points</span>
+      </AfterPodium>
     </div>
   );
 }

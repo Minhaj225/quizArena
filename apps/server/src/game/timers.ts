@@ -1,6 +1,8 @@
 import { Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { countJobs } from '../jobs/countJobs.js';
 import type { Logger } from '../logger.js';
+import type { QueueCounts } from '../metrics.js';
 
 const QUEUE = 'game-timers';
 type CloseJob = { gameId: string; qIndex: number };
@@ -9,6 +11,7 @@ export type Timers = {
   /** Closes the question after `delayMs`. Does nothing when a timer for it exists. */
   schedule: (gameId: string, qIndex: number, delayMs: number) => Promise<void>;
   closeNow: (gameId: string, qIndex: number) => Promise<void>;
+  counts: () => Promise<Record<string, QueueCounts>>;
   /** Takes no new jobs and, unless forced, finishes the running one. */
   close: (opts?: { force?: boolean }) => Promise<void>;
 };
@@ -73,6 +76,7 @@ export function createTimers(deps: {
         logger.debug({ err, gameId, qIndex }, 'timer was not promoted');
       }
     },
+    counts: async () => ({ [QUEUE]: await countJobs(queue) }),
     async close({ force = false } = {}) {
       await worker.close(force);
       await queue.close();

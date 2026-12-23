@@ -10,8 +10,8 @@ import { startInstance, TEST_REDIS_URL } from './helpers/startInstance.js';
 type Instance = Awaited<ReturnType<typeof startInstance>>;
 
 const redis = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
-const store = createGameStore(redis);
 const group = `test-two-${randomUUID()}`;
+const store = createGameStore(redis, { group });
 const start = (instanceId: string) =>
   startInstance({ instanceId, redisUrl: TEST_REDIS_URL, group });
 let b: Instance;

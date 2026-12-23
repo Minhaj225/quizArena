@@ -10,10 +10,11 @@ import { startInstance, TEST_REDIS_URL } from './helpers/startInstance.js';
 import { randomIp } from './helpers/testApi.js';
 
 const redis = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
-const store = createGameStore(redis);
+const group = `test-game-${randomUUID()}`;
+const store = createGameStore(redis, { group });
 let server: Awaited<ReturnType<typeof startInstance>>;
 beforeAll(async () => {
-  server = await startInstance({ instanceId: 'game', redisUrl: TEST_REDIS_URL });
+  server = await startInstance({ instanceId: 'game', redisUrl: TEST_REDIS_URL, group });
 });
 afterAll(async () => {
   await server?.close();

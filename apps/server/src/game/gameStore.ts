@@ -11,7 +11,15 @@ import {
   type RankedPlayer,
 } from '@quizarena/shared';
 import type { Redis } from 'ioredis';
-import { ENDED_ROOM_TTL_SEC, GAME_TTL_SEC, gameKeys, roomKey } from './keys.js';
+import {
+  activeGamesKey,
+  ENDED_ROOM_TTL_SEC,
+  GAME_TTL_SEC,
+  gameKeys,
+  roomKey,
+  SAVED_TTL_SEC,
+  UNSAVED_TTL_SEC,
+} from './keys.js';
 import { nicknameKey } from './nickname.js';
 import { SCRIPTS, type ScriptName } from './scripts.js';
 
@@ -30,6 +38,11 @@ export type GameState = {
   startsAt: number;
   endsAt: number;
   revealAt: number;
+  /** When the first question was asked; 0 before that. */
+  startedAt: number;
+  endedAt: number;
+  /** The results are in MongoDB. */
+  saved: boolean;
   locked: boolean;
   playerCount: number;
   answered: number;
@@ -51,9 +64,34 @@ type PlayerRecord = {
 };
 type AnswerRecord = {
   optionIds: string;
+  /** Missing in answers from before Phase 4. */
+  responseMs?: number;
   correct: boolean;
   points: number;
   streakBefore: number;
+};
+
+export type FinishedAnswer = {
+  optionIds: string[];
+  correct: boolean;
+  points: number;
+  responseMs: number | null;
+};
+export type FinishedPlayer = {
+  id: string;
+  nickname: string;
+  /** The first question this player could answer. */
+  fromQ: number;
+  score: number;
+  /** One per asked question; null: no answer. */
+  answers: (FinishedAnswer | null)[];
+};
+/** Everything worth keeping of a game that has ended. */
+export type FinishedGame = {
+  state: GameState;
+  quiz: GameQuiz;
+  /** Without removed players, best rank first. */
+  players: FinishedPlayer[];
 };
 
 export type GameStore = ReturnType<typeof createGameStore>;
@@ -78,6 +116,9 @@ function toState(gameId: string, h: Record<string, string>): GameState | null {
     startsAt: number('startsAt'),
     endsAt: number('endsAt'),
     revealAt: number('revealAt'),
+    startedAt: number('startedAt'),
+    endedAt: number('endedAt'),
+    saved: h.saved === '1',
     locked: h.locked === '1',
     playerCount: number('playerCount'),
     answered: number('answered'),
@@ -85,8 +126,12 @@ function toState(gameId: string, h: Record<string, string>): GameState | null {
   };
 }
 
-/** `now` replaces the clock of the Redis server, for tests of exact moments. */
-export function createGameStore(redis: Redis, opts: { now?: () => number } = {}) {
+/**
+ * `now` replaces the clock of the Redis server, for tests of exact moments. Stores with the same
+ * `group` share the list of active games.
+ */
+export function createGameStore(redis: Redis, opts: { now?: () => number; group?: string } = {}) {
+  const activeKey = activeGamesKey(opts.group);
   for (const [name, lua] of Object.entries(SCRIPTS)) {
     redis.defineCommand(`game:${name}`, { lua });
   }
@@ -155,7 +200,9 @@ export function createGameStore(redis: Redis, opts: { now?: () => number } = {})
   }
 
   async function finish(gameId: string, qIndex: number, onlyFrom: number | ''): Promise<Outcome> {
-    const changed = (await run('end', allKeys(gameId, qIndex), onlyFrom, GAME_TTL_SEC)) === 1;
+    // Listed before it ends: a crash in between must not leave an ended game that nobody can find.
+    await redis.sadd(activeKey, gameId);
+    const changed = (await run('end', allKeys(gameId, qIndex), onlyFrom, UNSAVED_TTL_SEC)) === 1;
     if (changed) await renewRoom(gameId, ENDED_ROOM_TTL_SEC);
     return { changed };
   }
@@ -267,6 +314,8 @@ export function createGameStore(redis: Redis, opts: { now?: () => number } = {})
         })
         .expire(keys.state, GAME_TTL_SEC)
         .exec();
+      // After the game itself, because activeGames() forgets ids without a game.
+      await redis.sadd(activeKey, gameId);
       return code;
     },
 
@@ -399,6 +448,68 @@ export function createGameStore(redis: Redis, opts: { now?: () => number } = {})
     async end(gameId: string): Promise<Outcome> {
       const state = await readState(gameId);
       return state ? finish(gameId, state.qIndex, '') : { changed: false };
+    },
+
+    /** Null while the game is running, or when it is gone. */
+    async finished(gameId: string): Promise<FinishedGame | null> {
+      const keys = gameKeys(gameId);
+      const [state, quiz] = await Promise.all([readState(gameId), readQuiz(gameId)]);
+      if (state?.phase !== 'ENDED' || !quiz) return null;
+      const asked = Array.from({ length: state.qIndex + 1 }, (_, qIndex) => qIndex);
+      const [players, board, ...answers] = await Promise.all([
+        redis.hgetall(keys.players),
+        redis.zrevrange(keys.board, 0, -1, 'WITHSCORES'),
+        ...asked.map((qIndex) => redis.hgetall(keys.answers(qIndex))),
+      ]);
+      const ranked: FinishedPlayer[] = [];
+      for (let i = 0; i < board.length; i += 2) {
+        const id = board[i] as string;
+        const player = parse<PlayerRecord>(players[id]);
+        if (!player) continue;
+        ranked.push({
+          id,
+          nickname: player.nickname,
+          fromQ: player.fromQ,
+          score: pointsOf(Number(board[i + 1])),
+          answers: answers.map((ofQuestion) => {
+            const answer = parse<AnswerRecord>(ofQuestion[id]);
+            if (!answer) return null;
+            const { optionIds, correct, points, responseMs = null } = answer;
+            return { optionIds: optionIds.split(','), correct, points, responseMs };
+          }),
+        });
+      }
+      return { state, quiz, players: ranked };
+    },
+
+    /** The results are in MongoDB, so Redis can let go of the game soon. */
+    async markSaved(gameId: string): Promise<void> {
+      const { qIndex } = (await readState(gameId)) ?? { qIndex: -1 };
+      await run('saved', allKeys(gameId, qIndex), SAVED_TTL_SEC);
+      await redis.srem(activeKey, gameId);
+    },
+
+    /**
+     * Puts an ended game on the list of unsaved games. It is there already, unless the version
+     * before Phase 4 ended it.
+     */
+    async listUnsaved(gameId: string): Promise<void> {
+      await redis.sadd(activeKey, gameId);
+    },
+
+    /** Also forgets games that have expired or are saved. */
+    async activeGames(): Promise<{ running: string[]; unsaved: string[] }> {
+      const running: string[] = [];
+      const unsaved: string[] = [];
+      const over: string[] = [];
+      const states = (await redis.smembers(activeKey)).map(async (gameId) => {
+        const [phase, saved] = await redis.hmget(gameKeys(gameId).state, 'phase', 'saved');
+        if (!phase || saved) over.push(gameId);
+        else (phase === 'ENDED' ? unsaved : running).push(gameId);
+      });
+      await Promise.all(states);
+      if (over.length > 0) await redis.srem(activeKey, ...over);
+      return { running, unsaved };
     },
 
     /** What each player got for a closed question, best rank first. */

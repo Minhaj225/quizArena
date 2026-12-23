@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { api, useGetMeQuery, useLogoutMutation } from '../api/api';
 import { errorMessage } from '../api/baseQuery';
-import { settleSaves } from '../editor/saveQueue';
+import { forgetSaves, settleSaves } from '../editor/saveQueue';
 import { useAppDispatch } from '../store';
 import { Button } from './Button';
 
@@ -35,6 +35,7 @@ export function RequireAuth({ bare = false }: { bare?: boolean }) {
     const { error: failure } = proceed ? await logout() : { error: 'cancelled' };
     setIsLoggingOut(false);
     if (failure) return;
+    forgetSaves();
     setLoggedOut(true);
     // The next host on this browser must not see this one's quizzes.
     dispatch(api.util.resetApiState());

@@ -816,9 +816,13 @@ Expected: `{ ok: 1 }`. A timeout means the IP isn't allowed (§12 (7)); `bad aut
 2. Resend shows DNS records (an MX + TXT for SPF on a `send` subdomain, and a TXT for DKIM `resend._domainkey`). Add each one exactly at your registrar's DNS page.
 3. Back in Resend → **Verify DNS records**.
 4. **API Keys → Create API Key** → name `quizarena-prod`, permission **Sending access**, domain `example.com` → copy it.
-5. ☁️ **EC2 server**: `nano /opt/quizarena/.env` → `RESEND_API_KEY=<key>`, `EMAIL_FROM=QuizArena <reports@example.com>`.
+5. ☁️ **EC2 server**: `nano /opt/quizarena/.env` → `RESEND_API_KEY=<key>`, `EMAIL_FROM=QuizArena <reports@example.com>`, then `cd /opt/quizarena && docker compose up -d server-1 server-2`. With a key but no `EMAIL_FROM` the server refuses to start.
 
-**Check it worked:** the domain shows **Verified** (can take up to an hour). After the first finished game (Phase 4), Resend's **Emails** page lists the report as **Delivered**.
+**Before you own a domain:** skip steps 1–3, create the key without a domain, and set `EMAIL_FROM=QuizArena <onboarding@resend.dev>`. Resend then delivers only to the address of your own Resend account, so register your QuizArena host account with that same address. Reports to other hosts are refused, which counts as a failed `email` job and harms nothing.
+
+**Without a key** (empty `RESEND_API_KEY`) everything else works. The results page says "Email reports are not set up on this server", and the log has one line per game: `email not sent: RESEND_API_KEY is empty`.
+
+**Check it worked:** the domain shows **Verified** (can take up to an hour). After the next finished game, Resend's **Emails** page lists the report as **Delivered**, and the log has `report sent`. "Email me the report" on the results page sends it again.
 
 ---
 
@@ -970,7 +974,13 @@ docker compose logs --since 30m server-1 server-2 | grep '"event":"player:join"'
 ```
 Set it back to `info` afterwards: debug logs every event of every phone.
 
-**Results are not saved before Phase 4.** The join code stops working an hour after the end, and the game disappears from Redis after 6 hours, so note down the podium.
+**Check the results after that game** (Phase 4 and later): on the control page, click **See results**. The page may say "Saving results…" for a moment. Compare the podium with the table, click **Download CSV**, and find the game under **Past games** on the dashboard. ☁️ **EC2 server**:
+```bash
+cd /opt/quizarena
+docker compose logs --since 30m server-1 server-2 | grep '<gameId>' | grep -E 'game saved|report sent'
+# "game saved" once, with the number of players; "report sent" only with a RESEND_API_KEY
+```
+A game that ended while MongoDB or a replica was down is saved on its own soon after both are back: usually within 30 seconds, at most about 2 minutes. The join code stops working an hour after the end. Games played before the Phase 4 deploy were never saved. One that ended less than 6 hours ago can still be: open `/games/<gameId>` as its host.
 
 **If infra files changed** (compose, Caddyfile, redis.conf — the PR description will say so):
 🖥️ `scp infra/docker-compose.prod.yml quizarena:/opt/quizarena/docker-compose.yml` (and/or the other files), then
@@ -1024,7 +1034,22 @@ sudo reboot                              # whole machine; containers come back (
 ```bash
 curl -s -H "Authorization: Bearer <METRICS_TOKEN>" https://api.example.com/metrics | jq
 ```
-Shows per-instance sockets, event-loop lag, heap, active games, queue counts (watch `failed`).
+Caddy picks a replica for each request; `instance` says which one answered. To ask a particular one, ☁️ **EC2 server**:
+```bash
+cd /opt/quizarena
+docker compose exec server-1 node -e 'fetch("http://127.0.0.1:3000/metrics", { headers: { authorization: `Bearer ${process.env.METRICS_TOKEN}` } }).then((r) => r.text()).then(console.log)'
+```
+
+| Field | Meaning | Healthy |
+|---|---|---|
+| `sockets` | phones (`play`) and host pages (`host`) connected to **this replica** | about half of all on each |
+| `eventLoopLagP99Ms` | how late this replica reacted in the slowest 1% of moments, since the last request to it | < 50 |
+| `heapUsedMb`, `rssMb` | memory of this replica: JavaScript only, and all of it | heap well under 320, not rising day by day |
+| `answers` | answers this replica handled since it started. `duplicate`: sent twice, counted once. `rejected`: by reason, e.g. `WINDOW_CLOSED` = too late | |
+| `games` | **all replicas**: `running`, and `unsaved` = over, but not in MongoDB yet | `unsaved: 0` a minute after a game |
+| `queues` | **all replicas**: jobs per queue. `failed` keeps a job for 7 days | `failed: 0` |
+
+`games` and `queues` are `null` when Redis does not answer within 2 seconds.
 
 ### 10.4 Redis backup (manual, on demand)
 
@@ -1073,7 +1098,8 @@ Optional third alarm (useful before load tests): `CPUCreditBalance` **Lower than
 | Pending reboot | ☁️ `ls /var/run/reboot-required` | if present and no game running: `sudo reboot` |
 | Docker updates | ☁️ `sudo apt-get update && apt list --upgradable` | upgrade when no game is running |
 | Certificate | 🖥️ `curl -vI https://api.example.com 2>&1 \| grep 'expire date'` | > 30 days away |
-| Failed jobs | `/metrics` | `failed: 0` |
+| Failed jobs | `/metrics` | `failed: 0` in every queue |
+| Unsaved games | `/metrics` | `unsaved: 0` (if not: §12 (11)) |
 
 ---
 
@@ -1195,6 +1221,12 @@ Write in the README's "Measured results" table, for each run: date, target (loca
 **(10) Disk full / wrong or missing env vars**
 - Disk: ☁️ `df -h /`, `docker system df`, `sudo du -sh /var/lib/docker/* | sort -h | tail`. Fix: `docker image prune -a --filter "until=168h"`, `sudo journalctl --vacuum-size=200M`. Log rotation (§4.3) prevents the usual cause.
 - Env: the server **validates its env with zod at startup** and exits with a message naming the bad variable → ☁️ `docker compose logs server-1 | head -30`. See what a container actually received: `docker compose exec server-1 printenv | sort` (careful: prints secrets to your terminal). `docker compose config` shows substituted compose values. Remember `.env` changes need `docker compose up -d` (not just `restart`) to take effect.
+
+**(11) Results stay on "Saving results…", or `/metrics` shows `unsaved` above 0**
+- Nothing is lost yet: an unsaved game stays in Redis for 7 days, and the replicas keep trying, with pauses of up to about 2 minutes. **Do not delete the `redis-data` volume.**
+- ☁️ `docker compose logs --since 10m server-1 server-2 | grep 'saving a game failed' | tail -3` → `err` says why. Usually MongoDB is unreachable: check `/ready` and (7).
+- Once the cause is gone, the game is saved within about 2 minutes and the page updates itself. No restart is needed.
+- `failed` above 0 only in `email`: `docker compose logs server-1 server-2 | grep 'sending a report failed'`. `403` = the domain is not verified, or `onboarding@resend.dev` with someone else's address (§6b); `429` = the daily limit of 100. The results themselves are saved. Send the report again from the results page.
 
 ---
 

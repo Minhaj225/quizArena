@@ -2,6 +2,7 @@ import type { HostSnapshot, PublicQuestion, Reveal } from '@quizarena/shared';
 import { ANSWER_COLORS, AnswerShape } from '../components/AnswerShape';
 import { Countdown } from '../game/Countdown';
 import { DistributionBars } from '../game/DistributionBars';
+import { FitText } from '../game/FitText';
 import { formatCode } from '../game/format';
 import { HostGame } from '../game/HostGame';
 import { Leaderboard } from '../game/Leaderboard';
@@ -21,7 +22,7 @@ export function ProjectorPage() {
       {(snapshot) => (
         <main
           aria-label="Projector"
-          // Nothing is smaller than 32 px, so that it can be read from the back row.
+          // 32 px or more, so that it can be read from the back row. Only long questions get less.
           className="flex min-h-dvh flex-col bg-ink p-[3vw] text-[max(2rem,2vw)] leading-tight text-white"
         >
           <Screen snapshot={snapshot} />
@@ -98,7 +99,7 @@ function QuestionText({ text }: { text: string }) {
 function Asking({ snapshot, question }: { snapshot: HostSnapshot; question: PublicQuestion }) {
   const getReady = useCountdown(question.startsAt);
   return (
-    <div className="flex flex-1 flex-col gap-[2vh]">
+    <FitText className="gap-[2vh]">
       <div className="flex items-center justify-between gap-8">
         <p>
           Question {question.qIndex + 1} of {question.total}
@@ -138,7 +139,7 @@ function Asking({ snapshot, question }: { snapshot: HostSnapshot; question: Publ
       ) : (
         <p className="text-[2em] font-extrabold">Get ready</p>
       )}
-    </div>
+    </FitText>
   );
 }
 
@@ -154,9 +155,9 @@ function Revealed(props: { snapshot: HostSnapshot; question: PublicQuestion; rev
     );
   }
   return (
-    <div className="flex flex-1 flex-col justify-between gap-[3vh]">
+    <FitText className="justify-between gap-[3vh]">
       <QuestionText text={question.text} />
       <DistributionBars options={question.options} reveal={reveal} />
-    </div>
+    </FitText>
   );
 }

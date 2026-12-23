@@ -283,6 +283,9 @@ describe('the end and errors', () => {
     await controlling(hostSnapshot({ phase: 'ENDED', qIndex: 2, podium }));
     const list = await screen.findByRole('list', { name: 'Podium' });
     expect(list.textContent).toContain('Bob');
+    const results = screen.getByRole('link', { name: 'See results' });
+    expect(results.getAttribute('href')).toBe(`/games/${GAME}`);
+    expect(screen.queryByText(/not saved/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Go to your quizzes' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'End game' })).toBeNull();
   });

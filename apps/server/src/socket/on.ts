@@ -11,6 +11,8 @@ export function on<T>(
   schema: z.ZodType<T>,
   logger: Logger,
   handler: (payload: T) => object | void | Promise<object | void>,
+  /** Is told every outcome, also of payloads that never reach the handler. */
+  onAck?: (ack: Ack<object>) => void,
 ): void {
   async function answer(args: unknown[]): Promise<Ack<object>> {
     const payload = schema.safeParse(args[0]);
@@ -37,7 +39,10 @@ export function on<T>(
   // socket.io passes the ack as the last argument, wherever that is, so find it by position.
   socket.on(event, (...args: unknown[]) => {
     const ack = args.at(-1);
-    if (typeof ack === 'function')
-      void answer(args).then((res) => (ack as (r: unknown) => void)(res));
+    if (typeof ack !== 'function') return;
+    void answer(args).then((res) => {
+      onAck?.(res);
+      (ack as (r: unknown) => void)(res);
+    });
   });
 }

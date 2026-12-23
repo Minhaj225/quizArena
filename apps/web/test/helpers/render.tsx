@@ -6,7 +6,8 @@ import { afterEach, vi } from 'vitest';
 import { App } from '../../src/App';
 import { createStore } from '../../src/store';
 
-export type Reply = { status?: number; body?: unknown };
+/** `text` is sent as it is, and `body` as JSON. */
+export type Reply = { status?: number; body?: unknown; text?: string };
 type Handler = (call: Call) => Reply | Promise<Reply>;
 /** Keys look like "GET /api/quizzes". Unlisted requests answer 404. */
 export type Handlers = Record<string, Handler>;
@@ -20,7 +21,10 @@ export const unauthorized: Reply = {
 export const offline = (): never => {
   throw new TypeError('Failed to fetch');
 };
-export const loggedIn: Handlers = { 'GET /api/auth/me': () => ({ body: ana }) };
+export const loggedIn: Handlers = {
+  'GET /api/auth/me': () => ({ body: ana }),
+  'GET /api/games': () => ({ body: [] }),
+};
 export const loggedOut: Handlers = {
   'GET /api/auth/me': () => unauthorized,
   'POST /api/auth/refresh': () => unauthorized,
@@ -42,11 +46,16 @@ export function stubFetch(handlers: Handlers): Call[] {
     const key = `${request.method} ${new URL(request.url).pathname}`;
     const call: Call = { key, body: text ? (JSON.parse(text) as unknown) : undefined };
     calls.push(call);
-    const { status = 200, body } = (await handlers[key]?.(call)) ?? {
+    const {
+      status = 200,
+      body,
+      text: plain,
+    } = (await handlers[key]?.(call)) ?? {
       status: 404,
       body: { ok: false, code: 'NOT_FOUND', message: 'Route not found' },
     };
     if (status === 204) return new Response(null, { status });
+    if (plain !== undefined) return new Response(plain, { status });
     return new Response(JSON.stringify(body), {
       status,
       headers: { 'Content-Type': 'application/json' },
