@@ -81,7 +81,7 @@ sequenceDiagram
   Note over Pl,Sb: Host is connected to server-1, this player lands on server-2
   Pl->>C: WSS connect /play (websocket transport only)
   C->>Sb: proxied (any replica)
-  Pl->>Sb: player:join {code, nickname}
+  Pl->>Sb: player:join {code, nickname, clientMsgId}
   Sb->>R: Lua: check room open/unlocked, nickname unique, add player
   Sb-->>Pl: ack {playerId, rejoinToken, snapshot}
   Sb->>R: publish lobby:update (Redis adapter)
@@ -174,7 +174,7 @@ Checked against the npm registry and nodejs.org on 2026-12-19.
 | Password hashing | `argon2` (argon2id) | Prebuilt binaries for linux-arm64; fallback `bcryptjs` if the arm64 build fails. |
 | JWT | `jose` | Maintained, typed, no native deps. |
 | Rate limiting | `rate-limiter-flexible` with Redis store | Shared across both replicas (an in-memory limiter would let a client double its budget by hitting the other replica). |
-| Nickname filter | `obscenity` | Handles leetspeak variants. |
+| Nickname filter | `obscenity` | Handles leetspeak variants. An allow list lets real names such as Harshit and Dikshit through (approved 2026-12-23). |
 | QR code | `qrcode.react` | |
 
 ### D3. Game clock and state machine — APPROVED 2026-12-19
@@ -246,12 +246,13 @@ Hash tags `{id}` keep a game's keys together (harmless on a single node, correct
 
 | Key | Type | Contents | TTL |
 |---|---|---|---|
-| `room:{code}` | string | `gameId` (6-digit code → game) | 6 h, deleted at end |
+| `room:{code}` | string | `gameId` (6-digit code → game) | 6 h; 1 h after the end, so that a reloaded phone still finds the podium (approved 2026-12-23) |
 | `g:{id}:state` | hash | phase, qIndex, startsAt, endsAt, locked, hostId, quizId, playerCount, answeredCount | 6 h |
 | `g:{id}:quiz` | string (JSON) | quiz snapshot incl. correct answers (server-only) | 6 h |
 | `g:{id}:players` | hash | playerId → `{nickname, joinedAt, kicked, streak, cumCorrectMs, tokenHash}` | 6 h |
-| `g:{id}:nicks` | set | lower-cased nicknames (uniqueness) | 6 h |
+| `g:{id}:nicks` | hash | lower-cased nickname → playerId (uniqueness, and recognising a repeated join; approved 2026-12-23) | 6 h |
 | `g:{id}:lb` | sorted set | playerId → zscore (D5) | 6 h |
+| `g:{id}:lb:shown` | zset | copy of `lb` as of the last reveal: what players and hosts are shown, because a live score would give away whether an answer was right | 6 h |
 | `g:{id}:a:{i}` | hash | playerId → `{optionIds, receivedAt, correct, points}` — **`HSETNX` is the de-dup**: second submit for the same player/question is a no-op | 6 h |
 | `g:{id}:dist:{i}` | hash | optionId → count | 6 h |
 | `rl:*` | (rate-limiter-flexible) | per-IP / per-socket counters. **Join limit is per-IP but generous (60/min)** because a whole classroom shares one college NAT IP; answer limit is per-socket (5 events/s) | short, set by the library |
@@ -307,9 +308,9 @@ Every replica runs a worker for each queue (2 workers per queue total — this a
 
 | Queue / job | Trigger | jobId (idempotency) | Attempts / backoff | Idempotency on the consumer side |
 |---|---|---|---|---|
-| `game-timers` / `close-question` | question starts (delayed by limit) | `{gameId}:{qIndex}:close` | 5, exponential 200 ms | Lua compare-and-set QUESTION(i)→REVEAL(i) |
-| `game-persist` / `persist-game` | game ENDED | `{gameId}:persist` | 8, exponential 2 s (rides out Atlas blips) | `GameSession` upsert by `_id = gameId`; `PlayerResult` uses deterministic `_id = {gameId}:{playerId}` + `insertMany({ordered:false})` ignoring duplicate-key errors |
-| `email` / `email-report` | after persist succeeds | `{gameId}:report` | 5, exponential 30 s | Resend `Idempotency-Key: report-{gameId}` header |
+| `game-timers` / `close-question` | question starts (delayed by limit) | `{gameId}-{qIndex}-close`, removed on completion | 5, exponential 200 ms | Lua compare-and-set QUESTION(i)→REVEAL(i) |
+| `game-persist` / `persist-game` | game ENDED | `{gameId}-persist` | 8, exponential 2 s (rides out Atlas blips) | `GameSession` upsert by `_id = gameId`; `PlayerResult` uses deterministic `_id = {gameId}:{playerId}` + `insertMany({ordered:false})` ignoring duplicate-key errors |
+| `email` / `email-report` | after persist succeeds | `{gameId}-report` | 5, exponential 30 s | Resend `Idempotency-Key: report-{gameId}` header |
 
 BullMQ ignores a second `add` with the same jobId while the job exists, so double triggers collapse at enqueue time too. `removeOnComplete: {age: 86400}`, `removeOnFail: {age: 7*86400}`. Failed jobs are visible in `/metrics` (queue counts).
 
@@ -390,7 +391,7 @@ Player pages never touch RTK Query except `GET /api/rooms/:code` (room exists / 
 - **Multi-stage:** `deps` (pnpm fetch with lockfile, cached) → `build` (`tsup` bundles `apps/server` + `packages/shared` into `dist/`) → `runtime` from `node:24-slim` with `pnpm deploy --prod` output only.
 - **arm64:** built **natively** on GitHub's free `ubuntu-24.04-arm` runners (free for public repos) — no QEMU emulation, so builds take minutes, not tens of minutes, and native modules (argon2) get the right binaries.
 - **Non-root:** runs as the built-in `node` user (uid 1000); `NODE_ENV=production`; `tini`-style signal handling via `docker run --init` (`init: true` in Compose) so SIGTERM reaches Node for graceful shutdown.
-- **Size target:** ≤ 270 MB uncompressed, ≈ 90 MB compressed (raised from 200 MB on 2026-12-19: `node:24-slim` alone is ≈ 245 MB unpacked). Alpine would be smaller but musl + native modules is a common source of pain; slim is the boring choice.
+- **Size target:** ≤ 290 MB uncompressed, ≈ 90 MB compressed (raised to 290 MB on 2026-12-23 for BullMQ; from 200 to 270 MB on 2026-12-19: `node:24-slim` alone is ≈ 245 MB unpacked). Alpine would be smaller but musl + native modules is a common source of pain; slim is the boring choice.
 - `HEALTHCHECK` hitting `/health`. `.dockerignore` excludes `node_modules`, `.env*`, tests, `apps/web`.
 
 ### D16. CI/CD flow — APPROVED 2026-12-19
@@ -512,7 +513,7 @@ See D7 (MongoDB) and D6 (Redis).
 | Namespace | Event | Payload | Ack data | Who |
 |---|---|---|---|---|
 | both | `time:sync` | `{t0}` | `{serverNow}` | all |
-| /play | `player:join` | `{code, nickname}` | `{gameId, playerId, rejoinToken, snapshot}` | player |
+| /play | `player:join` | `{code, nickname, clientMsgId}` | `{gameId, playerId, rejoinToken, snapshot}` | player |
 | /play | `player:rejoin` | `{code, playerId, rejoinToken}` | `{snapshot}` | player |
 | /play | `answer:submit` | `{gameId, qIndex, optionIds[], clientMsgId}` | `{accepted, duplicate?}` | player |
 | /host | `host:attach` | `{gameId, role:'control'|'projector'}` | `{snapshot}` | host |
@@ -523,13 +524,13 @@ See D7 (MongoDB) and D6 (Redis).
 | /host | `question:next` | `{gameId, qIndex}` | `{}` | host |
 | /host | `game:end` | `{gameId}` | `{}` | host |
 
-Error codes: `BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, ROOM_LOCKED, NICKNAME_TAKEN, NICKNAME_REJECTED, GAME_STARTED` (late join policy, §4), `WINDOW_CLOSED, NOT_STARTED, KICKED, RATE_LIMITED, PROTOCOL_MISMATCH, INTERNAL`. REST only: `EMAIL_TAKEN` (409), `CONFLICT` (409, simultaneous writes), `QUIZ_INCOMPLETE` (422).
+Error codes: `BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, ROOM_LOCKED, ROOM_FULL, NICKNAME_TAKEN, NICKNAME_REJECTED, WINDOW_CLOSED, NOT_STARTED, KICKED, RATE_LIMITED, PROTOCOL_MISMATCH, INTERNAL`. REST only: `EMAIL_TAKEN` (409), `CONFLICT` (409, simultaneous writes), `QUIZ_INCOMPLETE` (422).
 
 **Server → client**
 
 | Event | Room | Payload |
 |---|---|---|
-| `lobby:update` | `game:{id}` | `{players:[{id,nickname}], count, locked}` |
+| `lobby:update` | `game:{id}` | `{count, locked, hostConnected}`; hosts also get `players:[{id,nickname,connected}]` (approved 2026-12-23) |
 | `question:show` | `game:{id}` | `{qIndex, total, type, text, options:[{id,text}], points, startsAt, endsAt, serverNow}` |
 | `question:progress` | `game:{id}:hosts` | `{qIndex, answered, total}` (throttled to 4/s) |
 | `question:reveal` | `game:{id}` | `{qIndex, correctOptionIds, distribution, revealAt}` |
@@ -620,11 +621,13 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 3 — Live game (Days 6–8: Thu 24 – Sat 26 Dec)
 
-- [ ] [CLAUDE] Game engine: Redis keys, Lua scripts (create, join, submit, transitions), BullMQ `close-question`, scoring in shared + Lua parity test.
-- [ ] [CLAUDE] Socket handlers for /host and /play, rooms, acks, zod validation, rate limits, nickname filter.
-- [ ] [CLAUDE] Two-instance socket integration tests (cross-replica game, late answer, duplicate answer, rejoin, kill instance mid-question).
-- [ ] [CLAUDE] Web: player flow, host control, projector, socket middleware + `gameSlice`, reconnect banner + auto-rejoin, kick/lock, late join.
+- [x] [CLAUDE] Game engine: Redis keys, Lua scripts (create, join, submit, transitions), BullMQ `close-question`, scoring in shared + Lua parity test.
+- [x] [CLAUDE] Socket handlers for /host and /play, rooms, acks, zod validation, rate limits, nickname filter.
+- [x] [CLAUDE] Two-instance socket integration tests (cross-replica game, late answer, duplicate answer, rejoin, kill instance mid-question).
+- [x] [CLAUDE] Web: player flow, host control, projector, socket middleware + `gameSlice`, reconnect banner + auto-rejoin, kick/lock, late join.
 - [ ] [ME] Deploy; play a real game with 3–5 friends on their phones; note every rough edge.
+
+**Amendment approved 2026-12-23:** ending a game during a question reveals that question first, so the final scores never contain points nobody saw.
 
 **Acceptance:** a full 10-question game with players split across both replicas (visible in logs) works on production; killing a replica mid-question doesn't lose any score; a duplicate submit is scored once (test); an answer 1 ms after `endsAt` is rejected (test).
 **Demo:** projector on a laptop/TV, 3+ phones, host on a second tab.
@@ -762,17 +765,17 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | D2 | Versions | Node 24 LTS, TS 6.0 (not 7), pnpm 10, React 19, Vite 8, Express 5, Mongoose 9, BullMQ 6, Redis 8.6, Caddy 2.11 | **APPROVED** |
 | D3 | Game clock | Redis `TIME` as the clock, Lua CAS transitions, BullMQ delayed `close-question` jobs | **APPROVED** |
 | D4 | Socket protocol | `/host` + `/play` namespaces, ack everything, zod, `PROTOCOL_VERSION` handshake | **APPROVED** |
-| D5 | Scoring | speed 50–100% of points, +10%/streak capped +50%, all-or-nothing multi, tie-break by correct-answer time | **APPROVED** |
-| D6 | Redis | keys as listed, `HSETNX` de-dup in Lua, AOF everysec, `noeviction`, 200 MB | **APPROVED** |
+| D5 | Scoring | speed 50–100% of points, +10%/streak capped +50%, all-or-nothing multi, tie-break by correct-answer time, then the earlier join: player ids start with a number counting down from 9999 | **APPROVED**, tie-break amended 2026-12-23 |
+| D6 | Redis | keys as listed, `HSETNX` de-dup in Lua, AOF everysec, `noeviction`, 200 MB; `room:{code}` stays 1 h after the end | **APPROVED**, amended 2026-12-23 |
 | D7 | MongoDB | embed questions + quiz snapshot; separate PlayerResult; listed indexes | **APPROVED** |
-| D8 | BullMQ jobs | 3 queues, deterministic jobIds, retries with backoff, idempotent consumers | **APPROVED** |
+| D8 | BullMQ jobs | 3 queues, deterministic jobIds (with hyphens: BullMQ refuses colons), retries with backoff, idempotent consumers | **APPROVED** |
 | D9 | Auth & rejoin | 15-min access + 7-day rotating refresh with reuse detection (cookies); hashed rejoin token in localStorage | **APPROVED** |
 | D10 | Cookies/CORS | custom domain `app.`/`api.`, SameSite=Lax host-only cookies, exact-origin CORS | **APPROVED** |
 | D11 | Transport | WebSocket-only, no sticky sessions, Caddy least_conn + health checks | **APPROVED** |
 | D12 | Frontend state | RTK Query for REST, `gameSlice` via socket middleware, local reducer for editor | **APPROVED** |
 | D13 | Images | deferred; S3 presigned plan documented | **APPROVED** |
 | D14 | Email | Resend free plan with verified domain | **APPROVED** |
-| D15 | Docker image | multi-stage, `node:24-slim`, native arm64 runner, non-root, ≤ 270 MB | **APPROVED** |
+| D15 | Docker image | multi-stage, `node:24-slim`, native arm64 runner, non-root, ≤ 290 MB | **APPROVED**, limit amended 2026-12-23 |
 | D16 | CI/CD | PR: lint/typecheck/test/build/e2e; main: push `:<sha>` to ECR; manual deploy + rollback scripts | **APPROVED** |
 | D17 | Testing | unit + Redis/Lua + Supertest + 2-instance socket tests + Playwright + Artillery 500 + restart test | **APPROVED** |
 | D18 | Server OS | Ubuntu 24.04 LTS arm64 | **APPROVED** |

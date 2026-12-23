@@ -955,6 +955,23 @@ for i in 1 2 3 4; do curl -s https://api.example.com/health | jq -r '.instance +
 # both instances report the new <SHA>
 ```
 
+**Deploying during a game** works, but avoid it: everyone sees "Reconnecting…" for a second or two, twice. No answer or score is lost, because the game lives in Redis and the question timer runs on whichever replica is up. If a phone is asleep, its replica takes about 3 s longer to stop.
+
+**Check a live game after the deploy** (Phase 3 and later): host a published quiz, open the projector, join with two phones, and play two questions. The game id is in the address of the control page (`/host/<gameId>`). ☁️ **EC2 server**:
+```bash
+cd /opt/quizarena
+docker compose logs --since 30m server-1 server-2 | grep '<gameId>' | grep 'game step'
+# one line per step: "phase":"QUESTION", then "REVEAL", … and at last "ENDED", each with "players" and "answered".
+# The steps may come from either replica.
+```
+To see that phones are spread over both replicas, set `LOG_LEVEL=debug` in `.env`, run `docker compose up -d`, play, then:
+```bash
+docker compose logs --since 30m server-1 server-2 | grep '"event":"player:join"' | grep -o '"instance":"[^"]*"' | sort | uniq -c
+```
+Set it back to `info` afterwards: debug logs every event of every phone.
+
+**Results are not saved before Phase 4.** The join code stops working an hour after the end, and the game disappears from Redis after 6 hours, so note down the podium.
+
 **If infra files changed** (compose, Caddyfile, redis.conf — the PR description will say so):
 🖥️ `scp infra/docker-compose.prod.yml quizarena:/opt/quizarena/docker-compose.yml` (and/or the other files), then
 ☁️ `cd /opt/quizarena && docker compose up -d` (recreates only what changed). Caddyfile only: `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
