@@ -71,7 +71,9 @@ export function gameRoutes(deps: {
     const state = await store.state(id);
     let body: GameResultsResponse;
     if (state?.hostId === hostId && !state.saved) {
-      body = { state: state.phase === 'ENDED' ? 'saving' : 'live' };
+      const ended = state.phase === 'ENDED';
+      if (ended) await store.listUnsaved(id);
+      body = { state: ended ? 'saving' : 'live' };
     } else {
       const results = await readResults(id, hostId);
       if (!results) throw notFound('Game');

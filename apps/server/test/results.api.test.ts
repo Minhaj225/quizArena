@@ -115,6 +115,19 @@ describe('GET /api/games/:id', () => {
     expect((await client.get(`/api/games/${ended}`).expect(200)).body).toEqual({ state: 'saving' });
     expect(find).not.toHaveBeenCalled();
   });
+
+  it('gets a game saved that ended under the version before, which kept no list', async () => {
+    const { client, hostId } = await host();
+    const id = await putGame(redis, group, finishedGame({ hostId, endedAt: 0 }));
+    await redis.srem(`${group}:games:active`, id);
+    const running = await putGame(redis, group, finishedGame({ hostId, phase: 'QUESTION' }));
+    await redis.srem(`${group}:games:active`, running);
+    expect((await client.get(`/api/games/${id}`).expect(200)).body).toEqual({ state: 'saving' });
+    await client.get(`/api/games/${running}`).expect(200);
+    const { unsaved, running: listed } = await store.activeGames();
+    expect(unsaved).toContain(id);
+    expect(listed).not.toContain(running);
+  });
 });
 
 describe('access', () => {

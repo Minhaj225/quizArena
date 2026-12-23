@@ -141,14 +141,14 @@ function Actions({ results }: { results: GameResultsDto }) {
   const error = downloading.error ?? sending.error;
 
   // `isLoading` disables a button a moment too late to stop a fast double click.
-  const busy = useRef(false);
-  async function once(action: () => Promise<unknown>) {
-    if (busy.current) return;
-    busy.current = true;
-    downloading.reset();
+  const busy = useRef({ download: false, email: false });
+  async function once(what: 'download' | 'email', action: () => Promise<unknown>) {
+    if (busy.current[what]) return;
+    busy.current[what] = true;
+    if (downloading.isError) downloading.reset();
     if (sending.isError) sending.reset();
     await action();
-    busy.current = false;
+    busy.current[what] = false;
   }
 
   return (
@@ -157,7 +157,7 @@ function Actions({ results }: { results: GameResultsDto }) {
         <Button
           disabled={downloading.isLoading}
           onClick={() =>
-            void once(() => download({ id, fileName: resultsFileName(code, endedAt) }))
+            void once('download', () => download({ id, fileName: resultsFileName(code, endedAt) }))
           }
         >
           Download CSV
@@ -166,7 +166,7 @@ function Actions({ results }: { results: GameResultsDto }) {
           <Button
             tone="secondary"
             disabled={sending.isLoading}
-            onClick={() => void once(() => sendReport(id))}
+            onClick={() => void once('email', () => sendReport(id))}
           >
             Email me the report
           </Button>

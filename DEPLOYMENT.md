@@ -980,7 +980,7 @@ cd /opt/quizarena
 docker compose logs --since 30m server-1 server-2 | grep '<gameId>' | grep -E 'game saved|report sent'
 # "game saved" once, with the number of players; "report sent" only with a RESEND_API_KEY
 ```
-A game that ended while MongoDB or a replica was down is saved on its own within about 30 seconds of both being back. The join code stops working an hour after the end. Games played before the Phase 4 deploy were never saved and do not appear.
+A game that ended while MongoDB or a replica was down is saved on its own soon after both are back: usually within 30 seconds, at most about 2 minutes. The join code stops working an hour after the end. Games played before the Phase 4 deploy were never saved. One that ended less than 6 hours ago can still be: open `/games/<gameId>` as its host.
 
 **If infra files changed** (compose, Caddyfile, redis.conf — the PR description will say so):
 🖥️ `scp infra/docker-compose.prod.yml quizarena:/opt/quizarena/docker-compose.yml` (and/or the other files), then
@@ -1223,9 +1223,9 @@ Write in the README's "Measured results" table, for each run: date, target (loca
 - Env: the server **validates its env with zod at startup** and exits with a message naming the bad variable → ☁️ `docker compose logs server-1 | head -30`. See what a container actually received: `docker compose exec server-1 printenv | sort` (careful: prints secrets to your terminal). `docker compose config` shows substituted compose values. Remember `.env` changes need `docker compose up -d` (not just `restart`) to take effect.
 
 **(11) Results stay on "Saving results…", or `/metrics` shows `unsaved` above 0**
-- Nothing is lost yet: an unsaved game stays in Redis for 7 days, and the replicas try again every 30 seconds. **Do not delete the `redis-data` volume.**
+- Nothing is lost yet: an unsaved game stays in Redis for 7 days, and the replicas keep trying, with pauses of up to about 2 minutes. **Do not delete the `redis-data` volume.**
 - ☁️ `docker compose logs --since 10m server-1 server-2 | grep 'saving a game failed' | tail -3` → `err` says why. Usually MongoDB is unreachable: check `/ready` and (7).
-- Once the cause is gone, the game is saved within about 30 seconds and the page updates itself. No restart is needed.
+- Once the cause is gone, the game is saved within about 2 minutes and the page updates itself. No restart is needed.
 - `failed` above 0 only in `email`: `docker compose logs server-1 server-2 | grep 'sending a report failed'`. `403` = the domain is not verified, or `onboarding@resend.dev` with someone else's address (§6b); `429` = the daily limit of 100. The results themselves are saved. Send the report again from the results page.
 
 ---

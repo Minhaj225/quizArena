@@ -108,10 +108,13 @@ describe('saveGame', () => {
     const gameId = await put();
     const mixed = Object.assign(new Error('disk full'), {
       code: 11000,
-      writeErrors: [{ code: 11000 }, { code: 14031 }],
+      writeErrors: [{ code: 11000 }, { code: 14031, err: { op: { nickname: 'Ana' } } }],
     });
     vi.spyOn(PlayerResultModel, 'insertMany').mockRejectedValueOnce(mixed);
-    await expect(saveGame(gameId)).rejects.toThrow('disk full');
+    const error = (await saveGame(gameId).catch((err: unknown) => err)) as Error;
+    expect(error.message).toContain('disk full');
+    // It ends up in the log, where no player data belongs.
+    expect(JSON.stringify({ ...error, cause: error.cause })).not.toContain('Ana');
     expect((await stored(gameId)).sessions).toEqual([]);
     expect(await isUnsaved(gameId)).toBe(true);
   });

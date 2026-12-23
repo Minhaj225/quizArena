@@ -11,7 +11,10 @@ const DUPLICATE_KEY = 11000;
 function ignoreDuplicates(err: unknown): void {
   const { code, writeErrors } = err as { code?: number; writeErrors?: { code?: number }[] };
   const codes = writeErrors?.length ? writeErrors.map((e) => e.code) : [code];
-  if (!codes.every((c) => c === DUPLICATE_KEY)) throw err;
+  if (codes.every((c) => c === DUPLICATE_KEY)) return;
+  if (!writeErrors?.length) throw err;
+  // The original has the refused documents in it, and would take the nicknames into the log.
+  throw new Error(`${(err as Error).message} (write errors: ${[...new Set(codes)].join()})`);
 }
 
 /**

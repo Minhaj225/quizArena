@@ -489,6 +489,14 @@ export function createGameStore(redis: Redis, opts: { now?: () => number; group?
       await redis.srem(activeKey, gameId);
     },
 
+    /**
+     * Puts an ended game on the list of unsaved games. It is there already, unless the version
+     * before Phase 4 ended it.
+     */
+    async listUnsaved(gameId: string): Promise<void> {
+      await redis.sadd(activeKey, gameId);
+    },
+
     /** Also forgets games that have expired or are saved. */
     async activeGames(): Promise<{ running: string[]; unsaved: string[] }> {
       const running: string[] = [];

@@ -108,4 +108,13 @@ describe('buildResults', () => {
     const game = finishedGame({ gameId: '6950a1c0'.padEnd(24, '0'), startedAt: 0 });
     expect(buildResults(game).session.startedAt).toEqual(new Date(0x6950a1c0 * 1000));
   });
+
+  it('has a sensible end for games that were ended by the version before', () => {
+    const revealAt = Date.UTC(2026, 11, 27, 14, 4);
+    const startedAt = Date.UTC(2026, 11, 27, 14, 0);
+    const endOf = (over: object) =>
+      buildResults(finishedGame({ endedAt: 0, startedAt, ...over })).session.endedAt.getTime();
+    expect(endOf({ revealAt })).toBe(revealAt);
+    expect(endOf({ revealAt: 0 })).toBe(startedAt);
+  });
 });

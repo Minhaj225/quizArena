@@ -233,6 +233,17 @@ describe('Email me the report', () => {
     expect(count(calls, EMAIL)).toBe(1);
   });
 
+  it('does not hold up the download', async () => {
+    const { user, calls } = open(saved(), {
+      [EMAIL]: () => new Promise<Reply>(() => {}),
+      [`GET ${PATH}/results.csv`]: () => ({ status: 500, body: {} }),
+    });
+    await user.click(await button(name));
+    await user.click(await button('Download CSV'));
+    await screen.findByRole('alert');
+    expect(count(calls, `GET ${PATH}/results.csv`)).toBe(1);
+  });
+
   it.each([
     [429, 'Too many attempts. Wait a moment.'],
     [409, 'Email reports are not set up on this server'],

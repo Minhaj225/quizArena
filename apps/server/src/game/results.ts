@@ -78,7 +78,10 @@ export function buildResults(game: FinishedGame): {
   players: PlayerResultDoc[];
 } {
   const { state, quiz, players } = game;
-  const { gameId, hostId, quizId, code, qIndex, total, startedAt, endedAt } = state;
+  const { gameId, hostId, quizId, code, qIndex, total } = state;
+  // Games that were partly run by the version before Phase 4 lack one time or both.
+  const startedAt = state.startedAt || createdAt(gameId);
+  const endedAt = state.endedAt || state.revealAt || startedAt;
   const questionStats = quiz.questions
     .slice(0, qIndex + 1)
     .map((question, i) => statsOf(question, i, players));
@@ -90,7 +93,7 @@ export function buildResults(game: FinishedGame): {
       hostId,
       quizSnapshot: { title: quiz.title, questions: quiz.questions },
       status: qIndex + 1 === total ? 'ended' : 'aborted',
-      startedAt: new Date(startedAt || createdAt(gameId)),
+      startedAt: new Date(startedAt),
       endedAt: new Date(endedAt),
       playerCount: players.length,
       questionStats,
