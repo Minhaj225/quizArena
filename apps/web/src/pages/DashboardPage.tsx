@@ -1,4 +1,5 @@
 import type { QuizSummaryDto } from '@quizarena/shared';
+import { useRef } from 'react';
 import { Link } from 'react-router';
 import { useDeleteQuizMutation, useDuplicateQuizMutation, useListQuizzesQuery } from '../api/api';
 import { errorMessage } from '../api/baseQuery';
@@ -44,6 +45,15 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
   const [duplicateQuiz, duplication] = useDuplicateQuizMutation();
   const error = deletion.error ?? duplication.error;
 
+  // `isLoading` disables the button a moment too late to stop a fast double click.
+  const duplicating = useRef(false);
+  async function handleDuplicate(id: string) {
+    if (duplicating.current) return;
+    duplicating.current = true;
+    await duplicateQuiz(id);
+    duplicating.current = false;
+  }
+
   if (quizzes.length === 0) {
     return (
       <div className="grid justify-items-start gap-4">
@@ -86,7 +96,7 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
                 tone="secondary"
                 aria-label={`Duplicate ${name}`}
                 disabled={duplication.isLoading}
-                onClick={() => void duplicateQuiz(id)}
+                onClick={() => void handleDuplicate(id)}
               >
                 Duplicate
               </Button>

@@ -1,5 +1,5 @@
 import { CreateQuizSchema } from '@quizarena/shared';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCreateQuizMutation } from '../api/api';
 import { errorMessage } from '../api/baseQuery';
@@ -11,14 +11,19 @@ export function NewQuizPage() {
   const [createQuiz, { isLoading, error }] = useCreateQuizMutation();
   const [meta, setMeta] = useState({ title: '', description: '' });
   const [titleError, setTitleError] = useState<string>();
+  // `isLoading` disables the button a moment too late to stop a fast double click.
+  const submitted = useRef(false);
 
   // On submit and not in an effect: StrictMode runs effects twice and would create two quizzes.
   async function handleSubmit() {
     const input = CreateQuizSchema.safeParse(meta);
     setTitleError(input.success ? undefined : input.error.issues[0]?.message);
-    if (!input.success) return;
+    if (!input.success || submitted.current) return;
+    submitted.current = true;
     const { data: quiz } = await createQuiz(input.data);
-    if (quiz) await navigate(`/quizzes/${quiz.id}/edit`, { replace: true });
+    // Stays locked after a success, until the editor has replaced this page.
+    if (!quiz) submitted.current = false;
+    else await navigate(`/quizzes/${quiz.id}/edit`, { replace: true });
   }
 
   return (

@@ -1,5 +1,5 @@
 import type { QuizDto, QuizSummaryDto } from '@quizarena/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { api } from '../src/api/api';
 import { createStore } from '../src/store';
@@ -83,6 +83,18 @@ describe('dashboard', () => {
     await screen.findByRole('link', { name: 'Geography (copy)' });
   });
 
+  it('makes one copy when two clicks come in quick succession', async () => {
+    const { calls } = renderApp('/dashboard', server([summary({})]));
+    const button = await screen.findByRole('button', { name: 'Duplicate Geography' });
+    // In one act(), so React cannot disable the button between the clicks.
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await screen.findByRole('link', { name: 'Geography (copy)' });
+    expect(count(calls, 'POST /api/quizzes/q1/duplicate')).toBe(1);
+  });
+
   it('says so when an action fails', async () => {
     const handlers = server([summary({})]);
     handlers['POST /api/quizzes/q1/duplicate'] = () => ({ status: 500, body: {} });
@@ -105,6 +117,35 @@ describe('new quiz', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Create quiz' })).toBeNull());
     const posts = calls.filter((c) => c.key === 'POST /api/quizzes');
     expect(posts.map((c) => c.body)).toEqual([{ title: 'Geography', description: 'EU' }]);
+  });
+
+  it('creates one quiz when two clicks come in quick succession', async () => {
+    const { user, calls } = renderApp('/quizzes/new', {
+      ...loggedIn,
+      'POST /api/quizzes': () => ({ status: 201, body: quiz }),
+      'GET /api/quizzes/q1': () => ({ body: quiz }),
+    });
+    await user.type(await screen.findByLabelText('Title'), 'Geography');
+    const button = screen.getByRole('button', { name: 'Create quiz' });
+    // In one act(), so React cannot disable the button between the clicks.
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await screen.findByRole('button', { name: 'True or false' });
+    expect(count(calls, 'POST /api/quizzes')).toBe(1);
+  });
+
+  it('can be sent again after a failure', async () => {
+    const { user, calls } = renderApp('/quizzes/new', {
+      ...loggedIn,
+      'POST /api/quizzes': () => ({ status: 500, body: {} }),
+    });
+    await user.type(await screen.findByLabelText('Title'), 'Geography');
+    await user.click(screen.getByRole('button', { name: 'Create quiz' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Create quiz' }));
+    await waitFor(() => expect(count(calls, 'POST /api/quizzes')).toBe(2));
   });
 
   it('needs a title', async () => {
