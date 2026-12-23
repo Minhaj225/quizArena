@@ -21,9 +21,12 @@ export function QuestionList({
 }) {
   const full = questions.length >= QUIZ_LIMITS.questions;
   return (
-    <div className="grid content-start gap-4">
+    <div className="grid grid-cols-1 content-start gap-4">
       {questions.length > 0 && (
-        <ol aria-label="Questions" className="grid gap-1 lg:max-h-[60dvh] lg:overflow-y-auto">
+        <ol
+          aria-label="Questions"
+          className="grid grid-cols-1 gap-1 lg:max-h-[60dvh] lg:overflow-y-auto"
+        >
           {questions.map(({ id, text }, index) => {
             const number = index + 1;
             const title = text.trim() || 'No text yet';

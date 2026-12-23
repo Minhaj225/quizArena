@@ -88,7 +88,7 @@ function Editor({ quiz }: { quiz: QuizDto }) {
 
   const selected = draft.questions.find((question) => question.id === selectedId);
   return (
-    <main className="mx-auto grid max-w-6xl gap-8 p-4 pt-6">
+    <main className="mx-auto grid max-w-6xl grid-cols-1 gap-8 p-4 pt-6">
       <h1 className="sr-only">Edit quiz</h1>
       <PublishBar
         status={quiz.status}
@@ -101,8 +101,8 @@ function Editor({ quiz }: { quiz: QuizDto }) {
         onPublish={() => void publish()}
         onSelectQuestion={(id) => dispatch({ type: 'selected', id })}
       />
-      <div className="grid gap-8 lg:grid-cols-[22rem_1fr]">
-        <div className="grid content-start gap-6">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 content-start gap-6">
           <QuizMetaForm
             value={draft}
             onChange={(patch) => dispatch({ type: 'metaChanged', patch })}

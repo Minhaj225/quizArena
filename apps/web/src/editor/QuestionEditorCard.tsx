@@ -33,7 +33,7 @@ export function QuestionEditorCard({
   }
 
   return (
-    <div className="grid content-start gap-6">
+    <div className="grid grid-cols-1 content-start gap-6">
       <div className="grid gap-1.5">
         <label htmlFor={textId} className="font-semibold">
           Question
@@ -48,7 +48,7 @@ export function QuestionEditorCard({
         />
       </div>
 
-      <fieldset className="grid gap-2">
+      <fieldset className="grid min-w-0 grid-cols-1 gap-2">
         <legend className="mb-2 font-semibold">
           {type === 'multi' ? 'Options: mark every correct one' : 'Options: mark the correct one'}
         </legend>
