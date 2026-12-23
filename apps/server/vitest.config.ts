@@ -7,7 +7,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**'],
       exclude: ['src/index.ts'],
-      thresholds: { lines: 70 },
+      thresholds: { lines: 70, 'src/game/**': { lines: 95 } },
     },
   },
 });
