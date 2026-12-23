@@ -1,6 +1,6 @@
 import type { HostSnapshot } from '@quizarena/shared';
 import { act, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeSockets, ok, refuse } from './helpers/fakeSocket';
 import { asking, GAME, hostSnapshot, publicQuestion, reveal } from './helpers/game';
 import { ana, loggedIn, loggedOut, renderApp, type Handlers } from './helpers/render';
@@ -109,6 +109,57 @@ describe('projector', () => {
     await user.type(screen.getByLabelText('Password'), 'long enough password');
     await user.click(screen.getByRole('button', { name: 'Log in' }));
     expect(await screen.findByText('123 456')).toBeTruthy();
+  });
+
+  describe('a text that is too long for the screen', () => {
+    /** Lays the page out as if its height only depended on the font size, which starts at 40 px. */
+    function stubLayout(heightAt: (fontSize: number) => number) {
+      const fontSize = () =>
+        parseFloat(document.querySelector<HTMLElement>('[data-fit]')?.style.fontSize || '40');
+      const real = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) =>
+        (el as HTMLElement).dataset.fit === undefined
+          ? real(el, pseudo)
+          : ({ fontSize: `${fontSize()}px` } as CSSStyleDeclaration),
+      );
+      vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() =>
+        heightAt(fontSize()),
+      );
+      return fontSize;
+    }
+    afterEach(() => vi.restoreAllMocks());
+    const lines = (count: number) => (fontSize: number) => count * fontSize;
+
+    it.each([
+      ['a question', () => hostSnapshot(asking())],
+      ['a reveal', () => revealed(Date.now())],
+    ])('gets smaller until %s fits, and no smaller', async (_name, snapshot) => {
+      vi.stubGlobal('innerHeight', 720);
+      const fontSize = stubLayout(lines(24)); // fits at 30 px
+      open(snapshot());
+      await screen.findByText('Capital of France?');
+      expect(fontSize()).toBeLessThanOrEqual(30);
+      expect(fontSize()).toBeGreaterThan(30 * 0.95);
+    });
+
+    it('stays readable, even if it then has to be scrolled', async () => {
+      vi.stubGlobal('innerHeight', 720);
+      const fontSize = stubLayout(lines(1000));
+      open(hostSnapshot(asking()));
+      await screen.findByText('Capital of France?');
+      expect(fontSize()).toBe(20);
+    });
+
+    it('is measured again when the window changes', async () => {
+      vi.stubGlobal('innerHeight', 720);
+      const fontSize = stubLayout(lines(24));
+      open(hostSnapshot(asking()));
+      await screen.findByText('Capital of France?');
+      expect(fontSize()).toBeLessThan(40);
+      vi.stubGlobal('innerHeight', 1080);
+      act(() => void window.dispatchEvent(new Event('resize')));
+      expect(fontSize()).toBe(40);
+    });
   });
 
   it('says when there is no such game', async () => {

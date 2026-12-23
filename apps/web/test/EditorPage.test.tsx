@@ -343,3 +343,57 @@ describe('unsaved work', () => {
     expect((await titleField()).value).toBe(expected);
   });
 });
+
+describe('closing the tab after leaving the editor', () => {
+  const closing = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const down = () => ({ status: 500, body: {} });
+
+  /** Leaves for the dashboard with an edit that cannot be saved. */
+  async function leftUnsaved(more: Handlers = {}) {
+    const handlers: Handlers = { ...server(), ...more };
+    const working = handlers[PATCH] as Handlers[string];
+    handlers[PATCH] = down;
+    const app = await open(handlers);
+    await app.user.type(screen.getByLabelText('Title'), '!');
+    await app.user.click(screen.getByRole('link', { name: 'QuizArena' }));
+    await screen.findByRole('heading', { name: 'Your quizzes' });
+    await waitFor(() => expect(count(app.calls, PATCH)).toBeGreaterThan(0));
+    await waitFor(() => expect(closing()).toBe(true));
+    return { ...app, handlers, repair: () => (handlers[PATCH] = working) };
+  }
+
+  it('warns until the edit is saved after all', async () => {
+    const { user, repair } = await leftUnsaved();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(closing()).toBe(true);
+    repair();
+    await user.click(screen.getByRole('link', { name: 'Geography' }));
+    await screen.findByLabelText('Title');
+    save();
+    await saved();
+    expect(closing()).toBe(false);
+  });
+
+  it('does not warn about a quiz that was deleted', async () => {
+    const { user } = await leftUnsaved({
+      'DELETE /api/quizzes/quiz1': () => ({ status: 204 }),
+    });
+    vi.stubGlobal('confirm', () => true);
+    await user.click(screen.getByRole('button', { name: 'Delete Geography' }));
+    await waitFor(() => expect(closing()).toBe(false));
+  });
+
+  it('does not warn after logging out', async () => {
+    const { user } = await leftUnsaved({ 'POST /api/auth/logout': () => ({ status: 204 }) });
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull());
+    expect(closing()).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+});

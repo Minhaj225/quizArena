@@ -6,6 +6,7 @@ import { errorMessage } from '../api/baseQuery';
 import { Button, buttonClass } from '../components/Button';
 import { LoadFailed } from '../components/LoadFailed';
 import { StatusTag } from '../components/StatusTag';
+import { forgetSaves } from '../editor/saveQueue';
 import { formatDate } from '../game/format';
 import { PastGames } from '../results/PastGames';
 import { useHostQuiz } from './useHostQuiz';
@@ -44,6 +45,11 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
   const { hostQuiz, hosting, error: hostError } = useHostQuiz();
   const failure = deletion.error ?? duplication.error;
   const error = hostError ?? (failure ? errorMessage(failure) : null);
+
+  async function handleDelete(id: string) {
+    const { error: refused } = await deleteQuiz(id);
+    if (!refused) forgetSaves(id);
+  }
 
   // `isLoading` disables the button a moment too late to stop a fast double click.
   const duplicating = useRef(false);
@@ -115,7 +121,7 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
                 disabled={deletion.isLoading}
                 onClick={() => {
                   if (window.confirm(`Delete "${name}"? This cannot be undone.`))
-                    void deleteQuiz(id);
+                    void handleDelete(id);
                 }}
               >
                 Delete
