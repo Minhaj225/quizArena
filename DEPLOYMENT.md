@@ -938,6 +938,8 @@ grep -E '^COOKIE_(SECURE|SAMESITE)=' .env     # COOKIE_SECURE=true and COOKIE_SA
 ```
 If the first command prints `0`: `openssl rand -base64 48`, then `nano .env` and set `JWT_ACCESS_SECRET=<that value>`. With a missing or short secret the server refuses to start, and `deploy.sh` puts the old version back. Changing the secret later only means every host's page refreshes its session once.
 
+**Frontend and API go live at different times.** Vercel publishes the site within a minute or two of the merge, but the API only changes when you run `deploy.sh`. When a release needs new endpoints (Phase 2 does), the pages that use them show errors such as `Route not found` in between, so deploy as soon as **release** is green. The same applies when you roll the server back: in Vercel → **Deployments**, promote the matching older deployment too.
+
 1. Merge to `main` → wait for **Actions → release** to go green → copy the SHA (ECR → `quizarena-server` → Images shows it too).
 
 2. ☁️ **EC2 server**
