@@ -11,10 +11,20 @@ import type { Logger } from './logger.js';
 import { createBroadcaster } from './socket/broadcaster.js';
 import { createIo, registerNamespaces } from './socket/server.js';
 
+/** Closing waits for every client to confirm, which a sleeping phone does not do. */
+const SAY_GOODBYE_MS = 3000;
+
 /** QUIT waits for a reply, which never comes while disconnected. */
 async function closeRedis(redis: Redis): Promise<void> {
   if (redis.status === 'ready') await redis.quit();
   else redis.disconnect();
+}
+
+/** Waits for `work`, but not for ever. */
+async function atMost(ms: number, work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+  clearTimeout(timer);
 }
 
 /** One replica: HTTP, sockets and timers on the same port and Redis. Does not listen yet. */
@@ -70,7 +80,7 @@ export function createBackend(deps: {
         },
       },
       { name: 'timers', run: () => timers.close() },
-      { name: 'socket.io', run: () => io.close() },
+      { name: 'socket.io', run: () => atMost(SAY_GOODBYE_MS, io.close()) },
       { name: 'redis', run: () => Promise.all([closeRedis(pub), closeRedis(sub)]).then(() => {}) },
     ],
   };
