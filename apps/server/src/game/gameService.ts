@@ -70,8 +70,10 @@ export function createGameService(deps: {
   timers: Timers;
   out: Broadcaster;
   logger: Logger;
+  /** Orders the save of a game that is over. */
+  gameEnded: (gameId: string) => Promise<void>;
 }) {
-  const { store, timers, out, logger } = deps;
+  const { store, timers, out, logger, gameEnded } = deps;
 
   /** For updates that nobody waits for. */
   const inBackground = (what: string, task: (gameId: string) => Promise<void>) =>
@@ -138,10 +140,20 @@ export function createGameService(deps: {
     logger.info({ gameId, phase, qIndex, answered, players }, 'game step');
   }
 
+  async function saveIfOver(gameId: string): Promise<void> {
+    const state = await store.state(gameId);
+    if (state?.phase !== 'ENDED' || state.saved) return;
+    await gameEnded(gameId).catch((err: unknown) => {
+      // The podium is already up, and the regular search for unsaved games will find this one.
+      logger.warn({ err, gameId }, 'the save could not be ordered');
+    });
+  }
+
   async function afterTransition(gameId: string, outcome: Outcome): Promise<void> {
     await logStep(gameId, outcome);
     await ensureTimer(gameId);
     await announce(gameId);
+    await saveIfOver(gameId);
   }
 
   return {
@@ -258,6 +270,7 @@ export function createGameService(deps: {
       if (closed.changed) await announce(gameId);
       await logStep(gameId, await store.end(gameId));
       await announce(gameId);
+      await saveIfOver(gameId);
     },
 
     /** The time of a question is up. */

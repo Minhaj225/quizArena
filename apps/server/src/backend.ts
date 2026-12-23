@@ -1,5 +1,6 @@
 import http from 'node:http';
 import type { Redis } from 'ioredis';
+import { atMost } from './atMost.js';
 import type { Config } from './config.js';
 import { createGameService } from './game/gameService.js';
 import { createGameStore } from './game/gameStore.js';
@@ -7,7 +8,9 @@ import { createTimers } from './game/timers.js';
 import { createApi } from './http/api.js';
 import { createApp } from './http/app.js';
 import { createRedis } from './infra/redis.js';
+import { createJobs, type JobTiming } from './jobs/jobs.js';
 import type { Logger } from './logger.js';
+import { createSaveGame } from './results/saveGame.js';
 import { createBroadcaster } from './socket/broadcaster.js';
 import { createIo, registerNamespaces } from './socket/server.js';
 
@@ -20,20 +23,16 @@ async function closeRedis(redis: Redis): Promise<void> {
   else redis.disconnect();
 }
 
-/** Waits for `work`, but not for ever. */
-async function atMost(ms: number, work: Promise<void>): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  await Promise.race([work, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
-  clearTimeout(timer);
-}
-
-/** One replica: HTTP, sockets and timers on the same port and Redis. Does not listen yet. */
+/** One replica: HTTP, sockets, timers and jobs on the same port and Redis. Does not listen yet. */
 export function createBackend(deps: {
   config: Config;
   logger: Logger;
   mongoReady: () => Promise<boolean>;
   /** Only replicas of the same group share games. Separates tests that share one Redis. */
   group?: string;
+  /** Replaces saving to MongoDB, for tests without one. */
+  saveGame?: (gameId: string) => Promise<void>;
+  jobTiming?: JobTiming;
 }) {
   const { config, logger, mongoReady, group } = deps;
   const pub = createRedis(config.redisUrl, config.redisPassword, logger);
@@ -56,9 +55,21 @@ export function createBackend(deps: {
     ...(group ? { prefix: group } : {}),
     onDue: (gameId, qIndex) => service.onDue(gameId, qIndex),
   });
+  const store = createGameStore(pub, group ? { group } : {});
+  const saveGame =
+    deps.saveGame ?? createSaveGame({ store, logger, onSaved: () => Promise.resolve() });
+  const jobs = createJobs({
+    redis: pub,
+    logger,
+    ...(group ? { prefix: group } : {}),
+    saveGame,
+    unsaved: async () => (await store.activeGames()).unsaved,
+    ...deps.jobTiming,
+  });
   const service = createGameService({
-    store: createGameStore(pub),
+    store,
     timers,
+    gameEnded: jobs.persist,
     out: createBroadcaster(io),
     logger,
   });
@@ -78,8 +89,9 @@ export function createBackend(deps: {
     server,
     io,
     timers,
+    jobs,
     redis: [pub, sub],
-    /** In this order: a timer job that is running still needs sockets and Redis. */
+    /** In this order: a job that is running still needs sockets and Redis. */
     closeSteps: [
       {
         name: 'http-stop-accepting',
@@ -89,7 +101,7 @@ export function createBackend(deps: {
           return Promise.resolve();
         },
       },
-      { name: 'timers', run: () => timers.close() },
+      { name: 'jobs', run: () => Promise.all([timers.close(), jobs.close()]).then(() => {}) },
       { name: 'socket.io', run: () => atMost(SAY_GOODBYE_MS, io.close()) },
       { name: 'redis', run: () => Promise.all([closeRedis(pub), closeRedis(sub)]).then(() => {}) },
     ],

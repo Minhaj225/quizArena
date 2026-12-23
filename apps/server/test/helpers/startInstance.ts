@@ -4,15 +4,18 @@ import type { Server } from 'socket.io';
 import { signAccessToken } from '../../src/auth/accessToken.js';
 import { createBackend } from '../../src/backend.js';
 import { loadConfig } from '../../src/config.js';
+import type { JobTiming } from '../../src/jobs/jobs.js';
 
 export const TEST_REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
 
-/** One replica, without MongoDB. */
+/** One replica. Without MongoDB, unless it gets a `saveGame` that uses it. */
 export async function startInstance(opts: {
   instanceId: string;
   redisUrl: string;
   /** Keeps parallel test files apart. Replicas of one game need the same. */
   group?: string;
+  saveGame?: (gameId: string) => Promise<void>;
+  jobTiming?: JobTiming;
 }): Promise<{
   url: string;
   io: Server;
@@ -37,6 +40,8 @@ export async function startInstance(opts: {
     logger: pino({ level: 'silent' }),
     mongoReady: () => Promise.resolve(true),
     group,
+    saveGame: opts.saveGame ?? (() => Promise.resolve()),
+    ...(opts.jobTiming ? { jobTiming: opts.jobTiming } : {}),
   });
   const connections = new Set<Socket>();
   backend.server.on('connection', (socket: Socket) => {
@@ -57,7 +62,10 @@ export async function startInstance(opts: {
     kill: async () => {
       connections.forEach((socket) => socket.destroy());
       backend.server.close();
-      await backend.timers.close({ force: true });
+      await Promise.all([
+        backend.timers.close({ force: true }),
+        backend.jobs.close({ force: true }),
+      ]);
       backend.redis.forEach((redis) => {
         // Whatever is still being sent is lost, and nobody is left to hear about it.
         redis.publish = () => Promise.resolve(0);

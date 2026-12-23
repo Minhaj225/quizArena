@@ -20,7 +20,7 @@ afterAll(async () => {
 
 function setup(prefix = `test-${randomUUID()}`, serviceLogger = logger) {
   const redis = createRedis(TEST_REDIS_URL, undefined, logger);
-  const store = createGameStore(redis);
+  const store = createGameStore(redis, { group: prefix });
   const recorder = createRecorder();
   const timers = createTimers({
     redis,
@@ -28,14 +28,17 @@ function setup(prefix = `test-${randomUUID()}`, serviceLogger = logger) {
     prefix,
     onDue: (gameId, qIndex) => service.onDue(gameId, qIndex),
   });
-  const service = createGameService({ store, timers, out: recorder.out, logger: serviceLogger });
+  const gameEnded = vi.fn<(gameId: string) => Promise<void>>().mockResolvedValue(undefined);
+  const service = createGameService({
+    ...{ store, timers, out: recorder.out, logger: serviceLogger, gameEnded },
+  });
   const queue = new Queue('game-timers', { connection: redis, prefix });
   closers.push(
-    () => redis.quit(),
+    () => redis.del(`${prefix}:games:active`).then(() => redis.quit()),
     () => queue.obliterate({ force: true }).then(() => queue.close()),
     () => timers.close(),
   );
-  return { store, service, timers, queue, prefix, ...recorder };
+  return { store, service, gameEnded, timers, queue, prefix, ...recorder };
 }
 type Setup = ReturnType<typeof setup>;
 
@@ -336,5 +339,40 @@ describe.concurrent('refusals', () => {
     await expect(s.service.rejoin({ code, playerId, rejoinToken })).rejects.toMatchObject({
       code: 'KICKED',
     });
+  });
+});
+
+describe.concurrent('the end of a game', () => {
+  async function atLastReveal(s: Setup) {
+    const { gameId } = await game(s, ['Ana']);
+    await s.service.start(gameId);
+    await s.store.close(gameId, 0);
+    return gameId;
+  }
+
+  it('orders the save after the last question', async () => {
+    const s = setup();
+    const gameId = await atLastReveal(s);
+    expect(s.gameEnded).not.toHaveBeenCalled();
+    await s.service.next(gameId, 0);
+    expect(s.gameEnded).toHaveBeenCalledExactlyOnceWith(gameId);
+  });
+
+  it('orders the save when the host ends the game, and not again once it is saved', async () => {
+    const s = setup();
+    const gameId = await atLastReveal(s);
+    await s.service.end(gameId);
+    expect(s.gameEnded).toHaveBeenCalledExactlyOnceWith(gameId);
+    await s.store.markSaved(gameId);
+    await s.service.end(gameId);
+    expect(s.gameEnded).toHaveBeenCalledOnce();
+  });
+
+  it('shows the podium even when the save cannot be ordered', async () => {
+    const s = setup();
+    const gameId = await atLastReveal(s);
+    s.gameEnded.mockRejectedValue(new Error('queue'));
+    await s.service.end(gameId);
+    expect(s.of('game:ended')).toHaveLength(1);
   });
 });

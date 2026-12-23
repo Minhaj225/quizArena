@@ -10,7 +10,7 @@ const redis = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
 afterAll(() => redis.disconnect());
 
 let time = 0;
-const store = createGameStore(redis, { now: () => time });
+const store = createGameStore(redis, { now: () => time, group: `test-parity-${process.pid}` });
 
 /** One player's random game of 50 questions; returns how many answers were compared. */
 async function playRandomGame(): Promise<number> {
