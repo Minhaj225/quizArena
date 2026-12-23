@@ -90,7 +90,7 @@ else
   player.streak = 0
 end
 redis.call('HSETNX', KEYS[4], ARGV[2], cjson.encode({
-  optionIds = ARGV[4], receivedAt = at, correct = correct, points = points,
+  optionIds = ARGV[4], receivedAt = at, responseMs = at - startsAt, correct = correct, points = points,
   streakBefore = streakBefore
 }))
 redis.call('HSET', KEYS[2], ARGV[2], cjson.encode(player))
@@ -136,6 +136,7 @@ const ASK = `
 if get('phase') ~= ARGV[2] or num('qIndex') ~= tonumber(ARGV[3]) then return 0 end
 if ARGV[2] == 'LOBBY' and num('playerCount') == 0 then return -1 end
 local startsAt = now() + tonumber(ARGV[9])
+if ARGV[2] == 'LOBBY' then redis.call('HSET', KEYS[1], 'startedAt', now()) end
 redis.call('HSET', KEYS[1], 'phase', 'QUESTION', 'qIndex', tonumber(ARGV[3]) + 1,
   'startsAt', startsAt, 'endsAt', startsAt + tonumber(ARGV[8]),
   'correct', ARGV[4], 'options', ARGV[5], 'type', ARGV[6], 'points', ARGV[7],
@@ -175,8 +176,16 @@ const END = `
 local phase = get('phase')
 if phase ~= 'REVEAL' and (phase ~= 'LOBBY' or ARGV[2] ~= '') then return 0 end
 if ARGV[2] ~= '' and num('qIndex') ~= tonumber(ARGV[2]) then return 0 end
-redis.call('HSET', KEYS[1], 'phase', 'ENDED')
+redis.call('HSET', KEYS[1], 'phase', 'ENDED', 'endedAt', now())
 for _, key in ipairs(KEYS) do redis.call('EXPIRE', key, ARGV[3]) end
+return 1
+`;
+
+/** KEYS state, then all other keys · ARGV now ttl */
+const SAVED = `
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('HSET', KEYS[1], 'saved', 1)
+for _, key in ipairs(KEYS) do redis.call('EXPIRE', key, ARGV[2]) end
 return 1
 `;
 
@@ -188,5 +197,6 @@ export const SCRIPTS = {
   ask: HELPERS + ASK,
   close: HELPERS + CLOSE,
   end: HELPERS + END,
+  saved: SAVED,
 };
 export type ScriptName = keyof typeof SCRIPTS;
