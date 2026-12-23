@@ -62,6 +62,17 @@ describe('login rate limit', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(1);
   });
 
+  it('lets a host log in while Redis is down', async () => {
+    const user = newUser();
+    const host = redisDown.agent();
+    await host.post('/api/auth/register').send(user).expect(201);
+    const wrong = { ...user, password: 'wrong wrong' };
+    expect(await logins(host, wrong, 4)).toEqual([401, 401, 401, 401]);
+    expect(await logins(host, user, 1)).toEqual([200]);
+    // The successful login starts the count again here too.
+    expect(await logins(host, wrong, 5)).toEqual([401, 401, 401, 401, 401]);
+  });
+
   it('still answers and still limits while Redis is down', async () => {
     const host = redisDown.agent();
     expect(await logins(host, newUser(), 1)).toEqual([401]);

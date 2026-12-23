@@ -16,12 +16,13 @@ export function createRateLimit(
   opts: { name: string; points: number; perSec: number },
 ): RateLimit {
   const limits = { keyPrefix: `rl:${opts.name}`, points: opts.points, duration: opts.perSec };
+  const memory = new RateLimiterMemory(limits);
   const limiter = new RateLimiterRedis({
     ...limits,
     storeClient: redis,
     // Otherwise commands queue until Redis is back, and the request hangs.
     rejectIfRedisNotReady: true,
-    insuranceLimiter: new RateLimiterMemory(limits),
+    insuranceLimiter: memory,
   });
   return {
     async hit(key, res) {
@@ -38,7 +39,10 @@ export function createRateLimit(
       }
     },
     async reset(key) {
-      await limiter.delete(key);
+      await memory.delete(key);
+      // Unlike consume(), delete() queues while Redis is down and would never answer. The request
+      // does not depend on it, so it is not awaited either; commands still run in order.
+      if (redis.status === 'ready') limiter.delete(key).catch(() => {});
     },
   };
 }
