@@ -15,10 +15,15 @@ import { newUser, testApi } from './helpers/testApi.js';
 import { useTestDb } from './helpers/testDb.js';
 
 useTestDb('resultsApi');
-const { agent, app, redis, store, group } = testApi();
+const reports = { enabled: false, send: vi.fn<(gameId: string) => Promise<void>>() };
+const { agent, app, redis, store, group } = testApi({ reports });
 const logger = pino({ level: 'silent' });
 const saveGame = createSaveGame({ store, logger, onSaved: () => Promise.resolve() });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  reports.enabled = false;
+  reports.send.mockReset().mockResolvedValue(undefined);
+});
 
 async function host() {
   const client = agent();
@@ -124,8 +129,13 @@ describe('access', () => {
       'nonsense',
     ];
     for (const id of ids) {
-      for (const path of [`/api/games/${id}`, `/api/games/${id}/results.csv`]) {
-        const res = await bob.client.get(path);
+      const { client } = bob;
+      for (const [path, request] of [
+        [`/api/games/${id}`, client.get(`/api/games/${id}`)],
+        [`${id}.csv`, client.get(`/api/games/${id}/results.csv`)],
+        [`${id} report`, client.post(`/api/games/${id}/email-report`)],
+      ] as const) {
+        const res = await request;
         expect([path, res.status, (res.body as { code: string }).code]).toEqual([
           path,
           404,
@@ -201,4 +211,40 @@ describe('GET /api/games/:id/results.csv', () => {
     expect(pieces).toBeGreaterThan(10);
     await redis.del(await redis.keys(`g:{${id}}:*`));
   }, 30_000);
+});
+
+describe('POST /api/games/:id/email-report', () => {
+  it('orders the report of a saved game', async () => {
+    reports.enabled = true;
+    const { client, hostId } = await host();
+    const id = await saved(hostId);
+    expect(savedBody((await client.get(`/api/games/${id}`)).body).emailEnabled).toBe(true);
+    await client.post(`/api/games/${id}/email-report`).expect(202, {});
+    expect(reports.send).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it('says so when this server sends no emails', async () => {
+    const { client, hostId } = await host();
+    const res = await client.post(`/api/games/${await saved(hostId)}/email-report`).expect(409);
+    expect(res.body).toMatchObject({
+      code: 'CONFLICT',
+      message: 'Email reports are not set up on this server',
+    });
+    expect(reports.send).not.toHaveBeenCalled();
+  });
+
+  it('allows five an hour', async () => {
+    reports.enabled = true;
+    const { client, hostId } = await host();
+    const path = `/api/games/${await saved(hostId)}/email-report`;
+    for (let i = 0; i < 5; i += 1) await client.post(path).expect(202);
+    await client.post(path).expect(429);
+    expect(reports.send).toHaveBeenCalledTimes(5);
+  });
+
+  it('needs a login', async () => {
+    await agent()
+      .post(`/api/games/${'f'.repeat(24)}/email-report`)
+      .expect(401);
+  });
 });

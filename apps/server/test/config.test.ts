@@ -75,4 +75,20 @@ describe('loadConfig', () => {
       cookieSameSite: 'none',
     });
   });
+
+  it('needs a sender once emails are switched on', () => {
+    expect(loadConfig(valid)).toMatchObject({ resendApiKey: undefined, emailFrom: undefined });
+    const withKey = { ...valid, RESEND_API_KEY: 're_1' };
+    expect(() => loadConfig(withKey)).toThrow(/EMAIL_FROM/);
+    expect(loadConfig({ ...withKey, EMAIL_FROM: 'QuizArena <r@example.com>' })).toMatchObject({
+      resendApiKey: 're_1',
+      emailFrom: 'QuizArena <r@example.com>',
+    });
+  });
+
+  it('links to APP_URL, or to the first allowed origin', () => {
+    expect(loadConfig({ ...valid, APP_URL: 'https://a.test/' }).appUrl).toBe('https://a.test');
+    const two = { ...valid, CORS_ORIGIN: 'https://b.test/,https://c.test', APP_URL: '' };
+    expect(loadConfig(two).appUrl).toBe('https://b.test');
+  });
 });

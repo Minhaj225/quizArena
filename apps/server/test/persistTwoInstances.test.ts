@@ -6,6 +6,8 @@ import { createRedis } from '../src/infra/redis.js';
 import { GameSessionModel } from '../src/models/gameSession.js';
 import { PlayerResultModel } from '../src/models/playerResult.js';
 import { createSaveGame } from '../src/results/saveGame.js';
+import type { Mail } from '../src/infra/mailer.js';
+import { UserModel } from '../src/models/user.js';
 import { multi, single } from './helpers/finishedGame.js';
 import { answer, hostOn, join, playerOn } from './helpers/gameClient.js';
 import { startInstance, TEST_REDIS_URL } from './helpers/startInstance.js';
@@ -45,11 +47,13 @@ function cluster() {
         },
       };
     },
+    group,
+    jobTiming,
     /** A game in Redis with one player that has asked its last question. */
-    played: async () => {
+    played: async (hostId = HOST) => {
       const gameId = randomBytes(12).toString('hex');
       const quiz = { title: 'T', questions: [single] };
-      await store.create({ gameId, hostId: HOST, quizId: QUIZ, quiz });
+      await store.create({ gameId, hostId, quizId: QUIZ, quiz });
       const tokenHash = 'x';
       await store.join({ gameId, nickname: 'Ana', tokenHash, clientMsgId: randomUUID() });
       await store.start(gameId);
@@ -153,5 +157,26 @@ describe('a finished game is saved', () => {
     open.splice(0);
     await a.close();
     expect(await GameSessionModel.countDocuments({ _id: gameId })).toBe(1);
+  });
+
+  it('and then reported to the host by email, once', async () => {
+    const { store, played, group, jobTiming } = cluster();
+    const user = { email: 'host@example.com', passwordHash: 'x', name: 'Ana' };
+    const gameId = await played((await UserModel.create(user)).id);
+    await store.end(gameId);
+    const send = vi.fn<(mail: Mail) => Promise<void>>().mockResolvedValue(undefined);
+    const mailer = { enabled: true, send };
+    for (const instanceId of ['A', 'B']) {
+      const opts = { instanceId, redisUrl: TEST_REDIS_URL, group, jobTiming, mailer };
+      open.push(await startInstance(opts));
+    }
+    await vi.waitFor(() => expect(send).toHaveBeenCalled(), { timeout: 5000 });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      to: user.email,
+      idempotencyKey: `report-${gameId}`,
+    });
+    expect((await store.state(gameId))?.saved).toBe(true);
   });
 });

@@ -4,11 +4,12 @@ import type { Server } from 'socket.io';
 import { signAccessToken } from '../../src/auth/accessToken.js';
 import { createBackend } from '../../src/backend.js';
 import { loadConfig } from '../../src/config.js';
+import type { Mailer } from '../../src/infra/mailer.js';
 import type { JobTiming } from '../../src/jobs/jobs.js';
 
 export const TEST_REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
 
-/** One replica. Without MongoDB, unless it gets a `saveGame` that uses it. */
+/** One replica. Without MongoDB, unless it gets a `saveGame` that uses it, or a `mailer`. */
 export async function startInstance(opts: {
   instanceId: string;
   redisUrl: string;
@@ -16,6 +17,8 @@ export async function startInstance(opts: {
   group?: string;
   saveGame?: (gameId: string) => Promise<void>;
   jobTiming?: JobTiming;
+  /** Saves games for real and sends the reports with this. */
+  mailer?: Mailer;
 }): Promise<{
   url: string;
   io: Server;
@@ -40,7 +43,9 @@ export async function startInstance(opts: {
     logger: pino({ level: 'silent' }),
     mongoReady: () => Promise.resolve(true),
     group,
-    saveGame: opts.saveGame ?? (() => Promise.resolve()),
+    ...(opts.mailer
+      ? { mailer: opts.mailer }
+      : { saveGame: opts.saveGame ?? (() => Promise.resolve()) }),
     ...(opts.jobTiming ? { jobTiming: opts.jobTiming } : {}),
   });
   const connections = new Set<Socket>();

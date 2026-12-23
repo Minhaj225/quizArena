@@ -19,6 +19,11 @@ export type Config = {
   refreshTokenTtlSec: number;
   cookieSecure: boolean;
   cookieSameSite: 'lax' | 'none';
+  /** The web app, for links in emails. */
+  appUrl: string;
+  /** Without it, emails are logged instead of sent. */
+  resendApiKey: string | undefined;
+  emailFrom: string | undefined;
 };
 
 export class ConfigError extends Error {}
@@ -53,11 +58,19 @@ const EnvSchema = z
     REFRESH_TOKEN_TTL: duration.prefault('7d'),
     COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
     COOKIE_SAMESITE: z.enum(['lax', 'none']).default('lax'),
+    APP_URL: z.string().optional(),
+    RESEND_API_KEY: z.string().optional(),
+    EMAIL_FROM: z.string().optional(),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.METRICS_TOKEN, {
     path: ['METRICS_TOKEN'],
     message: 'is required in production',
     // Report it together with other problems instead of only after they are fixed.
+    when: () => true,
+  })
+  .refine((env) => !env.RESEND_API_KEY || env.EMAIL_FROM, {
+    path: ['EMAIL_FROM'],
+    message: 'is required when RESEND_API_KEY is set',
     when: () => true,
   })
   .refine((env) => env.COOKIE_SAMESITE !== 'none' || env.COOKIE_SECURE === 'true', {
@@ -75,6 +88,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new ConfigError(`Invalid environment: ${problems.join('; ')}`);
   }
   const e = result.data;
+  const corsOrigins = parseOrigins(e.CORS_ORIGIN);
   return {
     nodeEnv: e.NODE_ENV,
     port: e.PORT,
@@ -83,7 +97,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     mongodbUri: e.MONGODB_URI,
     redisUrl: e.REDIS_URL,
     redisPassword: e.REDIS_PASSWORD,
-    corsOrigins: parseOrigins(e.CORS_ORIGIN),
+    corsOrigins,
     trustProxy: e.TRUST_PROXY,
     logLevel: e.LOG_LEVEL,
     metricsToken: e.METRICS_TOKEN ?? 'dev',
@@ -92,5 +106,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     refreshTokenTtlSec: e.REFRESH_TOKEN_TTL,
     cookieSecure: e.COOKIE_SECURE === 'true',
     cookieSameSite: e.COOKIE_SAMESITE,
+    appUrl: (e.APP_URL ?? corsOrigins[0] ?? '').replace(/\/+$/, ''),
+    resendApiKey: e.RESEND_API_KEY,
+    emailFrom: e.EMAIL_FROM,
   };
 }

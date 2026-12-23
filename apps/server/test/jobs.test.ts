@@ -3,6 +3,7 @@ import { Queue } from 'bullmq';
 import { pino } from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRedis } from '../src/infra/redis.js';
+import { PermanentMailError } from '../src/infra/mailer.js';
 import { createJobs } from '../src/jobs/jobs.js';
 import { TEST_REDIS_URL } from './helpers/startInstance.js';
 
@@ -18,18 +19,22 @@ type Deps = Parameters<typeof createJobs>[0];
 function setup(over: Partial<Deps> = {}, prefix = `test-${randomUUID()}`) {
   const redis = createRedis(TEST_REDIS_URL, undefined, logger);
   const queue = new Queue('game-persist', { connection: redis, prefix });
+  const emails = new Queue('email', { connection: redis, prefix });
   const saveGame = vi.fn<Deps['saveGame']>().mockResolvedValue(undefined);
+  const sendReport = vi.fn<Deps['sendReport']>().mockResolvedValue(undefined);
   const unsaved = vi.fn<Deps['unsaved']>().mockResolvedValue([]);
   const jobs = createJobs({
-    ...{ redis, logger, prefix, saveGame, unsaved, retryMs: 5, sweepEveryMs: 60_000 },
+    ...{ redis, logger, prefix, saveGame, sendReport, unsaved },
+    ...{ retryMs: 5, reportRetryMs: 5, sweepEveryMs: 60_000 },
     ...over,
   });
   closers.push(
     () => redis.quit(),
     () => queue.obliterate({ force: true }).then(() => queue.close()),
+    () => emails.obliterate({ force: true }).then(() => emails.close()),
     () => jobs.close({ force: true }),
   );
-  return { jobs, queue, saveGame, unsaved, prefix };
+  return { jobs, queue, emails, saveGame, sendReport, unsaved, prefix };
 }
 const newId = () => randomBytes(12).toString('hex');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
@@ -125,6 +130,52 @@ describe('sweep', () => {
     expect(saveGame).not.toHaveBeenCalled();
     await jobs.sweep();
     await vi.waitFor(() => expect(saveGame).toHaveBeenCalledWith(gameId));
+  });
+});
+
+describe('report', () => {
+  it('is sent once per game, with a key that never changes', async () => {
+    const { jobs, emails, sendReport } = setup({ reportRetryMs: undefined });
+    const gameId = newId();
+    await jobs.report(gameId);
+    await vi.waitFor(() => expect(sendReport).toHaveBeenCalledOnce());
+    await jobs.report(gameId);
+    await settle();
+    expect(sendReport).toHaveBeenCalledExactlyOnceWith({ gameId, key: `report-${gameId}` });
+    const job = await emails.getJob(`${gameId}-report`);
+    expect(job?.opts).toMatchObject({
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 30_000 },
+      removeOnComplete: { age: 86_400 },
+      removeOnFail: { age: 604_800 },
+    });
+  });
+
+  it('is repeated with the same key when sending fails', async () => {
+    const { jobs, sendReport } = setup();
+    sendReport.mockRejectedValueOnce(new Error('timeout, although it was sent'));
+    await jobs.report(newId());
+    await vi.waitFor(() => expect(sendReport).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(sendReport.mock.calls[0]).toEqual(sendReport.mock.calls[1]);
+  });
+
+  it('is not repeated when it can never work', async () => {
+    const { jobs, emails, sendReport } = setup();
+    sendReport.mockRejectedValue(new PermanentMailError('unknown domain'));
+    await jobs.report(newId());
+    await vi.waitFor(async () => expect(await emails.getFailedCount()).toBe(1));
+    expect(sendReport).toHaveBeenCalledOnce();
+  });
+
+  it('is sent again, as a new email, when the host asks for it', async () => {
+    const { jobs, sendReport } = setup();
+    const gameId = newId();
+    await jobs.report(gameId);
+    await vi.waitFor(() => expect(sendReport).toHaveBeenCalledOnce());
+    await jobs.report(gameId, { again: true });
+    await vi.waitFor(() => expect(sendReport).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    const keys = sendReport.mock.calls.map(([job]) => job.key);
+    expect(keys[1]).toMatch(new RegExp(`^report-${gameId}-\\d+$`));
   });
 });
 

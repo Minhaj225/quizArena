@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll } from 'vitest';
 import { createGameStore } from '../../src/game/gameStore.js';
 import { createApi } from '../../src/http/api.js';
+import type { Reports } from '../../src/http/routes/games.js';
 import { createApp } from '../../src/http/app.js';
 import { createRedis } from '../../src/infra/redis.js';
 import { TEST_REDIS_URL } from './startInstance.js';
@@ -17,7 +18,7 @@ const up = () => Promise.resolve(true);
 export const randomIp = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}`;
 
 /** The whole HTTP app on real Mongo and Redis. Also call useTestDb() in the test file. */
-export function testApi(opts: { env?: NodeJS.ProcessEnv; redis?: Redis } = {}) {
+export function testApi(opts: { env?: NodeJS.ProcessEnv; redis?: Redis; reports?: Reports } = {}) {
   const config = testConfig(opts.env);
   const redis = opts.redis ?? createRedis(TEST_REDIS_URL, undefined, logger);
   afterAll(async () => {
@@ -27,7 +28,10 @@ export function testApi(opts: { env?: NodeJS.ProcessEnv; redis?: Redis } = {}) {
   });
   const group = `test-api-${randomUUID()}`;
   const store = createGameStore(redis, { group });
-  const api = createApi({ config, redis, store });
+  const api = createApi({
+    ...{ config, redis, store },
+    reports: opts.reports ?? { enabled: false, send: () => Promise.resolve() },
+  });
   const app = createApp({ config, logger, readiness: { redis: up, mongo: up }, api });
   return {
     config,

@@ -19,11 +19,26 @@ import { HttpError, notFound, parseBody } from '../errors.js';
 import { createRateLimit } from '../middleware/rateLimit.js';
 import { requireAuth, userIdOf } from '../middleware/requireAuth.js';
 
-export function gameRoutes(deps: { config: Config; redis: Redis; store: GameStore }): Router {
-  const { config, redis, store } = deps;
+/** The emailed results of a game. */
+export type Reports = {
+  /** False when this server sends no emails. */
+  enabled: boolean;
+  /** Sends the report of a saved game once more. */
+  send: (gameId: string) => Promise<void>;
+};
+
+export function gameRoutes(deps: {
+  config: Config;
+  redis: Redis;
+  store: GameStore;
+  reports: Reports;
+}): Router {
+  const { config, redis, store, reports } = deps;
   const router = Router();
   // Every game keeps a copy of its quiz in Redis for hours, and Redis is small.
   const perHost = createRateLimit(redis, { name: 'game', points: 30, perSec: 3600 });
+  // Resend's free plan sends 100 emails a day, for all hosts together.
+  const reportsPerHost = createRateLimit(redis, { name: 'report', points: 5, perSec: 3600 });
   router.use(requireAuth(config));
 
   router.post('/', async (req, res) => {
@@ -60,7 +75,7 @@ export function gameRoutes(deps: { config: Config; redis: Redis; store: GameStor
     } else {
       const results = await readResults(id, hostId);
       if (!results) throw notFound('Game');
-      body = { state: 'saved', results: { ...results, emailEnabled: false } };
+      body = { state: 'saved', results: { ...results, emailEnabled: reports.enabled } };
     }
     res.json(body);
   });
@@ -76,6 +91,20 @@ export function gameRoutes(deps: { config: Config; redis: Redis; store: GameStor
     await pipeline(Readable.from(csvLines(id, found.questions)), res).catch((err: unknown) => {
       req.log.warn({ err }, 'csv download broke off');
     });
+  });
+
+  router.post('/:id/email-report', async (req, res) => {
+    const { id } = req.params;
+    const hostId = userIdOf(res);
+    const found = isValidObjectId(id) ? await findSession(id, hostId) : null;
+    if (!found) throw notFound('Game');
+    if (!reports.enabled) {
+      const message = 'Email reports are not set up on this server';
+      throw new HttpError(409, ErrorCode.CONFLICT, message);
+    }
+    await reportsPerHost.hit(hostId, res);
+    await reports.send(id);
+    res.status(202).json({});
   });
 
   return router;

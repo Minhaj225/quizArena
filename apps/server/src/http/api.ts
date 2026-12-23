@@ -4,12 +4,17 @@ import type { Config } from '../config.js';
 import type { GameStore } from '../game/gameStore.js';
 import { csrfGuard, jsonOnly } from './middleware/csrf.js';
 import { authRoutes } from './routes/auth.js';
-import { gameRoutes } from './routes/games.js';
+import { gameRoutes, type Reports } from './routes/games.js';
 import { quizRoutes } from './routes/quizzes.js';
 import { roomRoutes } from './routes/rooms.js';
 
 /** Everything under /api. */
-export function createApi(deps: { config: Config; redis: Redis; store: GameStore }): Router {
+export function createApi(deps: {
+  config: Config;
+  redis: Redis;
+  store: GameStore;
+  reports: Reports;
+}): Router {
   const api = express.Router();
   api.use(csrfGuard(deps.config.corsOrigins));
   api.use(jsonOnly);

@@ -7,9 +7,11 @@ import { createGameStore } from './game/gameStore.js';
 import { createTimers } from './game/timers.js';
 import { createApi } from './http/api.js';
 import { createApp } from './http/app.js';
+import { createMailer, type Mailer } from './infra/mailer.js';
 import { createRedis } from './infra/redis.js';
 import { createJobs, type JobTiming } from './jobs/jobs.js';
 import type { Logger } from './logger.js';
+import { createSendReport } from './results/report.js';
 import { createSaveGame } from './results/saveGame.js';
 import { createBroadcaster } from './socket/broadcaster.js';
 import { createIo, registerNamespaces } from './socket/server.js';
@@ -32,6 +34,7 @@ export function createBackend(deps: {
   group?: string;
   /** Replaces saving to MongoDB, for tests without one. */
   saveGame?: (gameId: string) => Promise<void>;
+  mailer?: Mailer;
   jobTiming?: JobTiming;
 }) {
   const { config, logger, mongoReady, group } = deps;
@@ -56,13 +59,15 @@ export function createBackend(deps: {
     onDue: (gameId, qIndex) => service.onDue(gameId, qIndex),
   });
   const store = createGameStore(pub, group ? { group } : {});
+  const mailer = deps.mailer ?? createMailer(config, logger);
   const saveGame =
-    deps.saveGame ?? createSaveGame({ store, logger, onSaved: () => Promise.resolve() });
+    deps.saveGame ?? createSaveGame({ store, logger, onSaved: (gameId) => jobs.report(gameId) });
   const jobs = createJobs({
     redis: pub,
     logger,
     ...(group ? { prefix: group } : {}),
     saveGame,
+    sendReport: createSendReport({ mailer, appUrl: config.appUrl, logger }),
     unsaved: async () => (await store.activeGames()).unsaved,
     ...deps.jobTiming,
   });
@@ -79,7 +84,13 @@ export function createBackend(deps: {
     config,
     logger,
     readiness: { redis: () => pub.ping().then((r) => r === 'PONG'), mongo: mongoReady },
-    api: createApi({ config, redis: pub, store }),
+    api: createApi({
+      ...{ config, redis: pub, store },
+      reports: {
+        enabled: mailer.enabled,
+        send: (gameId) => jobs.report(gameId, { again: true }),
+      },
+    }),
   });
   const server = http.createServer(app);
   // After the app: socket.io takes its own requests away from the handlers that exist by then.
