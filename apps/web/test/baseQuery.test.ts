@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../src/api/api';
 import { createStore } from '../src/store';
 import { ana, count, offline, stubFetch, unauthorized, type Handlers } from './helpers/render';
@@ -71,5 +71,28 @@ describe('session refresh', () => {
     const { dispatch } = createStore();
     await dispatch(login.initiate({ email: 'a@b.co', password: 'x' }));
     expect(count(calls, refresh)).toBe(0);
+  });
+});
+
+describe('requests that never answer', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  // Seen in Firefox when the connection drops: the request neither completes nor fails.
+  it('fail after 20 seconds', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', ({ signal }: Request) => {
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason as Error));
+      });
+    });
+    const result = createStore().dispatch(
+      api.endpoints.updateQuiz.initiate({ id: 'q1', body: { title: 'New' } }),
+    );
+    const settled = vi.fn();
+    void result.then(settled);
+    await vi.advanceTimersByTimeAsync(19_000);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await result).error).toMatchObject({ status: 'TIMEOUT_ERROR' });
   });
 });
