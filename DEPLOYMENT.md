@@ -1,9 +1,11 @@
 # QuizArena — Deployment Guide (AWS + Vercel, from Fedora)
 
 > **Who this is for:** you, deploying to AWS for the first time, from Fedora Linux, by hand.
-> **Rules this guide follows:** AWS steps use the **AWS Management Console in the browser**. No AWS CLI on your laptop. Your laptop terminal is only for `ssh`/`scp`, Docker, git and pnpm. The server never gets AWS access keys.
+> **Rules this guide follows:** AWS steps use the **AWS Management Console in the browser**, plus **CloudShell** (the `>_` terminal inside the console) for the few things the console won't do on this account type. No AWS CLI on your laptop. Your laptop terminal is only for `ssh`/`scp`, Docker, git and pnpm. The server never gets AWS access keys.
 >
-> Written 2026-12-19. **Until you buy your domain, follow §5.0 (sslip.io) instead of §5.1 and skip §8.2.**
+> Written 2026-12-19. **Your account uses AWS's new sign-up experience** ([compare](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html)): you sign in with an AWS Builder ID, resources live in a *project*, your project's region is fixed to **Mumbai (`ap-south-1`)**, and there is no root user to manage. **Do not click "Activate advanced features"**: it can't be undone and needs the Paid plan.
+>
+> **Until you buy your domain, follow §5.0 (sslip.io) instead of §5.1 and skip §8.2.**
 >
 >  AWS moves buttons around now and then; if a screen looks different, the **field names** usually stay the same. Search the console's top search bar for the service name.
 >
@@ -14,6 +16,7 @@
 - 🖥️ **My laptop (Fedora)** — run in a terminal on your laptop.
 - ☁️ **EC2 server** — run inside an SSH session on the server (your prompt will look like `ubuntu@ip-172-31-…:~$`).
 - 🌐 **Browser** — something to paste into a browser's developer console.
+- 🟧 **AWS CloudShell** — run in CloudShell in the AWS console. A new account may show *"account verification is in progress"* for up to two days: wait, then **Actions → Delete** the environment and open it again.
 
 Both terminals are bash and look alike. **Check your prompt before pasting.**
 
@@ -45,12 +48,12 @@ Every step has: **What & why**, **Do it**, **Check it worked**. Steps that cost 
 
 ### ⚠️ The date that matters
 
-Your AWS account was created on **2026-12-19** on the **Free plan**. Per [AWS: Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html):
+Your AWS account was created on **2026-12-19** on the **Free plan**. Per [AWS: Free Tier in the new experience](https://docs.aws.amazon.com/accounts/latest/reference/bcm-lite-free-tier.html):
 
 - The Free plan **ends after 6 months or when your credits are used up, whichever comes first** → on or before **~2027-06-19**.
-- When it ends, **the account closes automatically** and you lose access to resources. AWS keeps your content for 90 days, then deletes it. You can upgrade to the Paid plan within those 90 days; leftover credits carry over.
-- On the Free plan you are **never charged**: the risk isn't a bill, it's the account closing early if credits run out. That's why we still set budgets.
-- Joining **AWS Organizations** (which IAM Identity Center's organization setup does) **auto-upgrades you to the Paid plan.** This guide avoids it on purpose.
+- To keep running after that you have to [upgrade to the Paid plan](https://docs.aws.amazon.com/accounts/latest/reference/upgrade-account.html). Decide, and export your data, **before** that date; don't rely on getting anything back afterwards.
+- On the Free plan you are **not charged**: the risk isn't a bill, it's the plan ending early if credits run out. That's why we still set budgets.
+- Upgrading to the Paid plan and activating advanced features are both **one-way**. This guide does neither.
 
 ➡️ **Put a calendar reminder for 2027-06-01:** "QuizArena: decide upgrade or teardown (DEPLOYMENT.md §13)".
 
@@ -71,11 +74,11 @@ Your AWS account was created on **2026-12-19** on the **Free plan**. Per [AWS: C
 | **Total (AWS)** | | | **≈ $3.7 – $5.5/month** |
 | **6-month total** | | | **≈ $22 – $33** (worst case, no trial and no EBS free tier: ≈ $82) |
 
-Your credits: $100 on sign-up, plus up to $100 more for completing activities in **Console Home → Explore AWS** (setting up a budget and launching an EC2 instance are both activities — §1 and §3 complete them naturally). Either way you're far inside the credits and the $25/month cap.
+Your credits: $100 on sign-up, plus up to $100 more for [completing activities](https://docs.aws.amazon.com/accounts/latest/reference/bcm-lite-free-tier-credits.html) (setting up a budget and launching an EC2 instance are typical ones). See them in [AWS Settings](https://settings.aws.com) → **Billing**. Check after the first week that the instance really costs $0.
 
 ### Accounts you need
 
-- AWS account (done), with an authenticator app or passkey for MFA.
+- AWS account (done: new sign-up experience), with MFA on your sign-in.
 - GitHub account; the repo will be **public** (needed for the free arm64 runners).
 - Vercel account (sign in with GitHub).
 - MongoDB Atlas account.
@@ -124,62 +127,36 @@ docker compose version        # Docker Compose version v2.x or v5.x
 
 ## 1. Account safety
 
-Do this section **before creating anything else**.
+Do this section **before creating anything else**. Your account has **no root user** and IAM users can't sign in to the console ([compare access management](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html#compare-access-management)), so you work signed in with your AWS Builder ID.
 
-### 1.1 Lock down the root user
+### 1.1 Protect your sign-in with MFA
 
-**What & why:** the root user (the email you signed up with) can do anything, including closing the account. It should only be used for a handful of account-level tasks and must have MFA.
-
-**Do it**
-1. Sign in at https://console.aws.amazon.com as **Root user**.
-2. Top-right, click your account name → **Security credentials**.
-3. **Multi-factor authentication (MFA)** → **Assign MFA device** → Device name `root-mfa` → choose **Passkey or security key** (best) or **Authenticator app** → follow the prompts (scan the QR code with your authenticator app, enter two consecutive codes).
-4. On the same page, under **Access keys**: there should be **none**. Never create root access keys.
-
-**Check it worked:** the MFA section lists `root-mfa`. Sign out and back in — you're asked for the MFA code.
-
-### 1.2 Let IAM users see billing
-
-**What & why:** by default only root can see Billing pages, so your admin user couldn't see budgets or credits.
-
-**Do it** (still as root): top-right account name → **Account** → scroll to **IAM user and role access to Billing information** → **Edit** → tick **Activate IAM Access** → **Update**.
-
-**Check it worked:** the section says "IAM user/role access to billing information is activated".
-
-### 1.3 Create your daily admin user (IAM user, not Identity Center)
-
-**What & why:** you'll work as a normal IAM user with admin rights and MFA. **Do not enable IAM Identity Center**: setting it up for AWS account access creates an AWS Organization, and joining Organizations auto-upgrades a Free plan account to Paid (PLAN.md D19).
+**What & why:** your Builder ID owns everything in the account. Whoever can sign in as you has full control.
 
 **Do it**
-1. Console search bar → **IAM** → left menu **Users** → **Create user**.
-2. **User name:** `<yourname>-admin`.
-3. Tick **Provide user access to the AWS Management Console**. If asked "Are you providing console access to a person?", choose **I want to create an IAM user**.
-4. **Console password:** Custom password (a strong one from your password manager). Untick "Users must create a new password at next sign-in" (it's you).
-5. **Next** → **Permissions options:** **Attach policies directly** → search and tick **AdministratorAccess** → **Next** → **Create user**.
-6. On the success page, copy the **Console sign-in URL** (looks like `https://<ACCOUNT_ID>.signin.aws.amazon.com/console`) into your password manager.
-7. Optional but nice: IAM → **Dashboard** → **AWS Account** box → **Account alias** → **Create** → `quizarena-<yourname>`. Your sign-in URL becomes `https://quizarena-<yourname>.signin.aws.amazon.com/console`.
-8. Sign out of root. Sign in with the new URL as `<yourname>-admin`.
-9. IAM → **Users** → your user → **Security credentials** tab → **Assign MFA device** (same as 1.1).
-10. Do **not** create access keys for this user (we never use the AWS CLI on the laptop).
+- If you signed up with **email and password**: [AWS Settings](https://settings.aws.com) → **Manage security and sign-in** → **Security** → **Register device** → **Security key** (or passkey) or **Authenticator app**. Register two if you can: losing all of them locks you out ([AWS: MFA](https://docs.aws.amazon.com/accounts/latest/reference/register-mfa-devices.html)).
+- If you used **Continue with Google / GitHub / Apple / Amazon**: turn on two-step verification in that account instead.
 
-**Check it worked:** top-right shows `<yourname>-admin @ <ACCOUNT_ID or alias>`; signing in asks for MFA; **Billing and Cost Management** opens without an "access denied" message.
+Do **not** create IAM users or access keys for yourself.
 
-From now on, **always work as this user**, never root.
+**Check it worked:** sign out, sign in from a private window, and you're asked for the second factor.
 
-### 1.4 Pick the region: Asia Pacific (Mumbai) `ap-south-1`
+### 1.2 Check your region: Asia Pacific (Mumbai) `ap-south-1`
 
-**What & why:** closest AWS region to your users in India → lowest latency; the T4g free trial covers it. Most AWS resources are regional, and the console shows only the current region's resources — a resource "disappearing" is usually the wrong region selected.
+**What & why:** AWS assigns a project's region at sign-up and you can't change it. Mumbai is the closest to your users in India. AWS's [region table](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html) lists India under Sydney, so trust what your own account shows, not the table.
 
-**Do it:** top-right region dropdown (next to your user name) → **Asia Pacific (Mumbai) ap-south-1**.
+**Do it:** [AWS Settings](https://settings.aws.com) → **Project** → **Overview** → **Additional info** → **Region**.
 
-**Check it worked:** the dropdown shows **Mumbai**. Check this every time you open the console.
+**Check it worked:** the region is **ap-south-1**.
 
-### 1.5 Budgets, with credits excluded
+⚠️ **Which account ID?** That panel shows the **Management account ID**. Don't use it. `<ACCOUNT_ID>` in this guide is your **project's** account ID: the 12 digits at the start of your ECR repository URI (§2.1), also in the console's top-right account menu.
+
+### 1.3 Budgets, with credits excluded
 
 **What & why:** by default AWS Budgets counts **credits as negative cost**, so your spend shows as $0 while credits quietly drain. We create budgets on costs **with credits and refunds excluded**, so they show real usage. One alert at **$1** ("something is costing money") and one at your **$25** monthly limit. (Creating a budget also counts as one of the credit-earning activities.)
 
 **Do it** — budget 1, the $25 cap:
-1. Console search → **Billing and Cost Management** → left menu **Budgets** → **Create budget**.
+1. Console search → **Billing and Cost Management** → left menu **Budgets** → **Create budget**. (The new experience is still rolling out, so a screen or option may differ. If you can't untick Credits, create the budget anyway and check real usage in Cost Explorer.)
 2. **Budget setup:** **Customize (advanced)** → **Budget types:** **Cost budget** → **Next**.
 3. **Budget name:** `monthly-real-cost-25`. **Period:** Monthly. **Budget renewal type:** Recurring budget. **Start month:** current. **Budgeting method:** Fixed. **Enter your budgeted amount:** `25`.
 4. **Budget scope:** **All AWS services (Recommended)**.
@@ -195,13 +172,13 @@ Budget 2, the $1 tripwire: repeat with name `monthly-real-cost-1`, amount `1`, *
 
 Also useful: **Billing and Cost Management → Cost Explorer** → right panel **Filters → Charge type → Exclude → Credit** to see real usage per service.
 
-### 1.6 Free Tier usage alerts
+### 1.4 Free Tier usage alerts
 
 **What & why:** AWS emails you when a service nears its free tier limit (e.g. 85% of the 750 free t4g.small hours).
 
-**Do it:** **Billing and Cost Management** → left menu **Billing preferences** → **Alert preferences** → **Edit** → tick **Receive AWS Free Tier alerts** → your email → **Update**.
+**Do it:** **Billing and Cost Management** → left menu **Billing preferences** → **Alert preferences** → **Edit** → tick **Receive AWS Free Tier alerts** → your email → **Update**. If your console has no **Billing preferences** page, skip this: the budgets above cover it.
 
-**Check it worked:** the panel shows Free Tier alerts **On**. Also note **Billing and Cost Management → Free Tier** (or the "Credits" page): it shows your remaining credits and the Free plan end date — check this date matches ~2027-06-19.
+**Check it worked:** the panel shows Free Tier alerts **On**. Also open [AWS Settings](https://settings.aws.com) → **Billing**: note your remaining credits and the date your Free plan ends (it should be about 2027-06-19).
 
 ---
 
@@ -248,20 +225,24 @@ Also useful: **Billing and Cost Management → Cost Explorer** → right panel *
 | If leaked | attacker has push access until you notice | token is useless after minutes and only for that repo/branch |
 | Setup | 5 min | 10 min |
 
-**Do it** — part A, tell AWS to trust GitHub:
-1. **IAM** → left menu **Identity providers** → **Add provider**.
-2. **Provider type:** **OpenID Connect**.
-3. **Provider URL:** `https://token.actions.githubusercontent.com`
-4. **Audience:** `sts.amazonaws.com`
-5. **Add provider**. (If the console asks for a thumbprint, click **Get thumbprint**; AWS now validates GitHub's certificate itself.)
+**Do it** — part A, tell AWS to trust GitHub. The console's **IAM → Identity providers** page says *Feature unavailable* on this account type, so use CloudShell:
+
+🟧 **AWS CloudShell**
+```bash
+aws iam create-open-id-connect-provider \
+  --url https://token.actions.githubusercontent.com \
+  --client-id-list sts.amazonaws.com
+aws iam list-open-id-connect-providers   # must list token.actions.githubusercontent.com
+```
+AWS's [published Free plan policy](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html) blocks SAML providers but not OIDC ones. If you still get `AccessDenied`, stop: don't activate advanced features or switch to access keys without deciding that first.
 
 Part B, the role GitHub will assume:
 1. **IAM** → **Roles** → **Create role**.
 2. **Trusted entity type:** **Web identity**.
 3. **Identity provider:** `token.actions.githubusercontent.com`. **Audience:** `sts.amazonaws.com`.
-4. **GitHub organization:** `<gh-user>` (your username). **GitHub repository:** `quizarena`. **GitHub branch:** `main`. → **Next**.
+4. **GitHub organization:** `<gh-user>` (your username). **GitHub repository:** `quizArena`. **GitHub branch:** `main`. → **Next**.
 5. Permissions page: attach nothing → **Next**.
-6. **Role name:** `github-actions-ecr-push`. Description: `GitHub Actions on <gh-user>/quizarena main pushes images to ECR`. **Create role**.
+6. **Role name:** `github-actions-ecr-push`. Description: `GitHub Actions on <gh-user>/quizArena main pushes images to ECR`. **Create role**.
 7. Open the role → **Permissions** tab → **Add permissions → Create inline policy** → **JSON** tab → paste (replace `<ACCOUNT_ID>`):
 
 ```json
@@ -293,24 +274,52 @@ Part B, the role GitHub will assume:
 ```
 8. **Next** → **Policy name:** `ecr-push-quizarena-server` → **Create policy**.
 
+**If the Create role wizard doesn't offer the GitHub provider**, create the role and its policy in CloudShell instead (this replaces steps 1–9 of part B). The heredocs are deliberately **not** quoted, so the shell fills in your values:
+
+🟧 **AWS CloudShell**
+```bash
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+SUB=$(curl -s https://api.github.com/repos/<gh-user>/quizArena | jq -r '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id):ref:refs/heads/main"')
+echo "$ACCOUNT"; echo "$SUB"     # both must be filled in before you continue
+
+cat > trust.json <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Federated": "arn:aws:iam::${ACCOUNT}:oidc-provider/token.actions.githubusercontent.com" },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": { "StringEquals": {
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+      "token.actions.githubusercontent.com:sub": "${SUB}"
+    }}
+  }]
+}
+EOF
+aws iam create-role --role-name github-actions-ecr-push --assume-role-policy-document file://trust.json
+```
+Then attach the permissions with the same policy as step 7 above, saved as `push.json`:
+`aws iam put-role-policy --role-name github-actions-ecr-push --policy-name ecr-push-quizarena-server --policy-document file://push.json`.
+Check: `aws iam get-role --role-name github-actions-ecr-push --query 'Role.AssumeRolePolicyDocument'` shows no `<...>` placeholders.
+
 Why `GetAuthorizationToken` has `Resource: "*"`: that action isn't tied to a repository (it logs into the whole registry); everything else is limited to one repo.
 
-9. **Fix the trust policy's `sub` for a new repository.** Repositories created after 15 July 2026 identify themselves with numeric IDs as well as names ([GitHub changelog](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens)): `repo:<gh-user>@<OWNER_ID>/quizarena@<REPO_ID>:ref:refs/heads/main`. The name-only value the console just generated will **not** match. The repo must exist on GitHub first. Get the two IDs:
+9. **Fix the trust policy's `sub` for a new repository.** Repositories created after 15 July 2026 identify themselves with numeric IDs as well as names ([GitHub changelog](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens)): `repo:<gh-user>@<OWNER_ID>/quizArena@<REPO_ID>:ref:refs/heads/main`. The name-only value the console just generated will **not** match. The repo must exist on GitHub first. Get the two IDs:
 
 🖥️ **My laptop (Fedora)**
 ```bash
-curl -s https://api.github.com/repos/<gh-user>/quizarena | jq -r '"OWNER_ID=\(.owner.id)  REPO_ID=\(.id)"'
+curl -s https://api.github.com/repos/<gh-user>/quizArena | jq -r '"OWNER_ID=\(.owner.id)  REPO_ID=\(.id)"'
 ```
 Then: role → **Trust relationships** → **Edit trust policy** → replace the whole `Condition` block with (fill in the three placeholders) → **Update policy**:
 ```json
 "Condition": {
   "StringEquals": {
     "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-    "token.actions.githubusercontent.com:sub": "repo:<gh-user>@<OWNER_ID>/quizarena@<REPO_ID>:ref:refs/heads/main"
+    "token.actions.githubusercontent.com:sub": "repo:<gh-user>@<OWNER_ID>/quizArena@<REPO_ID>:ref:refs/heads/main"
   }
 }
 ```
-`<gh-user>` is case-sensitive: write it exactly as GitHub shows it.
+`<gh-user>` and the repository name `quizArena` are case-sensitive: write them exactly as GitHub shows them.
 
 **Check it worked:** the **Trust relationships** tab shows the condition above. Only `main` on your repo can assume the role — a fork or a PR branch can't push images, and a deleted-and-recreated repo with the same name can't either (its IDs differ). If the workflow later fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, open **CloudTrail → Event history**, filter by event name `AssumeRoleWithWebIdentity`, and compare the event's `userName` (the `sub` GitHub actually sent) with your policy. Copy the role **ARN** (`arn:aws:iam::<ACCOUNT_ID>:role/github-actions-ecr-push`).
 
@@ -1178,7 +1187,7 @@ Do this **before ~2027-06-19** (or decide to upgrade to the Paid plan instead).
 - [ ] **EC2 → Key Pairs** → delete `quizarena-key`; **Security Groups** → delete `quizarena-sg`.
 - [ ] **ECR → Repositories** → `quizarena-server` → **Delete** (deletes all images).
 - [ ] **CloudWatch → Alarms** → delete both; **SNS → Topics** → delete `quizarena-alerts`.
-- [ ] **IAM → Roles** → delete `github-actions-ecr-push` and `quizarena-ec2-ecr-pull`; **Identity providers** → delete the GitHub provider.
+- [ ] **IAM → Roles** → delete `github-actions-ecr-push` and `quizarena-ec2-ecr-pull`; then delete the GitHub provider in CloudShell: `aws iam delete-open-id-connect-provider --open-id-connect-provider-arn arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com`.
 - [ ] GitHub repo → **Settings → Variables** → delete the AWS variables (the workflow will then skip/fail the push job; disable `release.yml`).
 - [ ] **Budgets**: keep them until the account closes (free, and they'd catch anything you missed), or delete.
 - [ ] Atlas: terminate the cluster (or keep it — it's free); delete the network access entry for the old Elastic IP.
@@ -1194,14 +1203,14 @@ Do this **before ~2027-06-19** (or decide to upgrade to the Paid plan instead).
 2. **Why Graviton (arm64)?** Cheaper per vCPU, covered by the T4g free trial. Consequence: images must be built for arm64 — done natively on GitHub's arm runners, which also avoids slow QEMU emulation.
 3. **What is the Socket.io Redis adapter doing?** Each replica only knows its own sockets. When server-1 emits to room `game:42`, the adapter publishes it on Redis pub/sub; server-2 receives it and delivers it to its own sockets in that room.
 4. **Why WebSocket-only, no sticky sessions?** Long-polling needs every request of a session on the same replica; WebSocket is one long connection that stays on one replica naturally. Trade-off: no fallback for networks that block WebSockets.
-5. **How does GitHub push to ECR without keys?** OIDC: GitHub signs a short-lived token saying which repo/branch is running; IAM trusts GitHub's identity provider and a role whose trust policy only allows `repo:<me>@<owner-id>/quizarena@<repo-id>:ref:refs/heads/main`; STS returns temporary credentials. Nothing secret is stored in GitHub.
+5. **How does GitHub push to ECR without keys?** OIDC: GitHub signs a short-lived token saying which repo/branch is running; IAM trusts GitHub's identity provider and a role whose trust policy only allows `repo:<me>@<owner-id>/quizArena@<repo-id>:ref:refs/heads/main`; STS returns temporary credentials. Nothing secret is stored in GitHub.
 6. **How does the server pull from ECR without keys?** An instance role; the credential helper gets temporary credentials from the instance metadata service (IMDSv2, token-protected against SSRF).
 7. **Why an Elastic IP, and what does it cost?** Stable address for DNS across stop/start; since 2024 every public IPv4 costs $0.005/hour, attached or not.
 8. **How does HTTPS work here?** Caddy answers Let's Encrypt's HTTP-01 challenge on port 80, stores the cert in a volume, renews ~30 days before the 90-day expiry. I tested with the staging CA first to avoid rate limits.
 9. **Security layers:** SG allows only 22 (my IP), 80, 443; Redis/Node aren't published; IMDSv2; no keys on the box or in GitHub; secrets only in a `chmod 600` `.env`; Atlas allows only the Elastic IP with a least-privilege user; unattended security updates; why ufw + Docker is a trap.
 10. **Why are cookies same-site, and why did I need a domain?** `vercel.app` is on the Public Suffix List, so `x.vercel.app` → `api.other.com` is cross-site and Safari blocks those cookies. Putting both on `example.com` makes them first-party; `SameSite=Lax` then works everywhere.
 11. **How do deploys and rollbacks work?** Immutable SHA tags; a script restarts one replica at a time behind Caddy's health checks; failed health → automatic revert; rollback = deploy the previous SHA from the history file.
-12. **How do you stay inside the budget?** Budgets with credits excluded (credits otherwise hide spending), $1 tripwire, Free Tier alerts, standard CPU credit mode (unlimited mode bills surplus credits even in the free trial), ECR lifecycle policy, log rotation, teardown checklist. Free plan specifics: never billed, but the account closes at 6 months or when credits run out, and joining Organizations auto-upgrades the plan.
+12. **How do you stay inside the budget?** Budgets with credits excluded (credits otherwise hide spending), $1 tripwire, Free Tier alerts, standard CPU credit mode (unlimited mode bills surplus credits even in the free trial), ECR lifecycle policy, log rotation, teardown checklist. Free plan specifics: not billed, but it ends at 6 months or when credits run out, and upgrading is one-way.
 13. **What happens if a replica dies mid-game?** State is in Redis, timers are BullMQ jobs, Caddy's health check stops routing to it, clients reconnect to the other replica and rejoin with their token. I tested it under load and report the result.
 14. **How did you measure performance honestly?** Load generator on a separate machine, defined metrics, instance size and client location stated, CPU credit balance checked so throttling doesn't distort results, raw report published.
 15. **What would you do with more budget?** ALB + Auto Scaling group across 2 AZs, ElastiCache for Redis, CloudWatch agent for memory metrics and log shipping, a deploy pipeline with approvals (CodeDeploy or GitHub environments), S3 + CloudFront for images.

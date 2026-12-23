@@ -12,7 +12,7 @@
 |---|---|
 | Build window | 2026-12-19 → **2026-12-29** (10 days, ~6 h/day ≈ 60 h of your time) |
 | Audience | 10–20 real users (friends/classmates). 500 players only as a **synthetic load test** |
-| AWS account | Created **2026-12-19**, Free plan. Plan ends and the **account closes on ~2027-06-19** (6 months) or earlier if credits run out |
+| AWS account | Created **2026-12-19**, Free plan, **new sign-up experience** (AWS Builder ID, one project, region fixed to **Mumbai `ap-south-1`**). Free plan ends **~2027-06-19** (6 months) or earlier if credits run out |
 | Domain | You will buy a cheap domain **before the real-user session (Day 9–10)**. Until then: API at `<eip-with-dashes>.sslip.io`, frontend at `*.vercel.app` (see D10 interim). Placeholder used everywhere: `example.com` → `app.example.com`, `api.example.com` |
 | GitHub | Public repo, created later. Placeholder `<gh-user>/quizarena` |
 | Budget | ≤ $25/month; expected **≈ $5–6/month** (see DEPLOYMENT.md §0) |
@@ -437,9 +437,16 @@ No automatic deploy to EC2 on purpose: you want to do and explain every producti
 
 **Recommendation: Ubuntu 24.04 LTS** — fewer hand-made steps, automatic security patches, Docker straight from Docker. (24.04 over 26.04: more tutorials and answers online for when something breaks.)
 
-### D19. Daily-use AWS identity — APPROVED 2026-12-19
+### D19. Daily-use AWS identity and region — REVISED 2026-12-19
 
-**Flag vs. the brief:** the brief allows "IAM admin user / Identity Center user". **Don't enable IAM Identity Center** with an organization instance: it creates an AWS Organization, and per [AWS's Free plan docs](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) a Free plan account **automatically upgrades to the Paid plan if it joins AWS Organizations**. **Recommendation:** an IAM user `admin-<you>` with `AdministratorAccess`, console access only (no access keys), MFA required. Root is locked away with MFA.
+The account was created with AWS's **new sign-up experience**, which changes two things the first version assumed ([compare sign-up options](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html)):
+
+- **Identity:** there is no root user, and IAM users are programmatic only. Sign in with the AWS Builder ID, protected by MFA. No IAM users, no access keys.
+- **Region:** assigned at sign-up and fixed. This account got **Mumbai `ap-south-1`** (seen in AWS Settings, although AWS's [region table](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html) lists India under Sydney).
+
+**Decision:** stay on the Free plan. **Rejected:** upgrading and activating advanced features, which is irreversible, leaves the Free plan and isn't needed for Mumbai.
+
+GitHub OIDC: the console's identity-provider page is unavailable on this account type, so the provider is created from CloudShell. Not yet verified on this account.
 
 ### D20. ECR authentication on EC2 — APPROVED 2026-12-19
 
@@ -584,7 +591,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 1 — Walking skeleton, deployed (Days 1–3: Sat 19 – Mon 21 Dec)
 
-- [ ] [ME] DEPLOYMENT.md §1: root MFA, IAM admin user + MFA, budgets ($1 and $25, credits excluded), Free Tier alerts, region Mumbai.
+- [ ] [ME] DEPLOYMENT.md §1: MFA on your sign-in, confirm region Mumbai, budgets ($1 and $25, credits excluded), Free Tier alerts.
 - [ ] [ME] Install Node 24 + pnpm on Fedora; confirm Docker Engine works (`docker run hello-world`).
 - [ ] [CLAUDE] Monorepo scaffold (pnpm workspaces, TS 6 strict, ESLint flat config, Prettier, Husky + lint-staged), `docker-compose.yml` for local Redis + Mongo.
 - [ ] [CLAUDE] `packages/shared`: protocol version, `time:sync` contract, env schema.
@@ -699,8 +706,8 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| **Free plan ends ~2027-06-19** (account closes; data kept 90 days, then deleted) | site goes down; resume link dies | Calendar reminder 2027-06-01. Decide then: upgrade to Paid plan (remaining credits carry over, valid 12 months from sign-up) or tear down (DEPLOYMENT.md §13) and export data first. Keep the demo GIF + README results so the project survives the shutdown. |
-| Credits run out early (account closes) | same | Budgets with credits **excluded** at $1 and $25; weekly cost check; expected spend ≈ $35 total over 6 months vs ~$100–200 credits. |
+| **Free plan ends ~2027-06-19** (must upgrade to keep running) | site goes down; resume link dies | Calendar reminder 2027-06-01. Decide then: upgrade to Paid plan or tear down (DEPLOYMENT.md §13), exporting data first. Keep the demo GIF + README results so the project survives the shutdown. |
+| Credits run out early (Free plan ends) | same | Budgets with credits **excluded** at $1 and $25; weekly cost check; expected spend ≈ $35 total over 6 months vs ~$100–200 credits. |
 | t4g.small free trial ends 2027-12-31 or changes | +$8/month | Already budgeted (worst case ≈ $14/month). |
 | CPU credits: T4g in "unlimited" mode bills surplus credits even during the free trial | surprise charges | Launch with **credit specification = standard** (throttles instead of billing). |
 | 2 GB RAM | OOM kills mid-game | per-container limits (D22), swap, load test proves headroom, `docker stats` during tests. |
@@ -766,7 +773,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | D16 | CI/CD | PR: lint/typecheck/test/build/e2e; main: push `:<sha>` to ECR; manual deploy + rollback scripts | **APPROVED** |
 | D17 | Testing | unit + Redis/Lua + Supertest + 2-instance socket tests + Playwright + Artillery 500 + restart test | **APPROVED** |
 | D18 | Server OS | Ubuntu 24.04 LTS arm64 | **APPROVED** |
-| D19 | AWS identity | IAM user + MFA; **not** Identity Center (would upgrade Free plan) | **APPROVED** |
+| D19 | AWS identity and region | new sign-up experience: Builder ID + MFA; region Mumbai; stay on Free plan | **REVISED** |
 | D20 | ECR auth on EC2 | `amazon-ecr-credential-helper` + instance role `AmazonEC2ContainerRegistryPullOnly` | **APPROVED** |
 | D21 | DNS | Porkbun/Cloudflare registrar DNS, not Route 53 | **APPROVED** |
 | D22 | Memory | per-container limits, 2 GB swap, log rotation | **APPROVED** |
