@@ -261,6 +261,11 @@ Hash tags `{id}` keep a game's keys together (harmless on a single node, correct
 
 TTL is refreshed on every transition; after `persist-game` succeeds, keys are set to expire in 1 h (so a late results view still works).
 
+**Amendments approved 2026-12-23 (Phase 4):**
+- A finished game that is **not saved yet** stays for 7 days instead of 6 h, to outlive a long Atlas outage. Memory stays bounded, because starting a game needs MongoDB too.
+- `games:active` (set, no TTL): every game that is running or not saved yet. Read by the sweep (D8) and `/metrics` (§7).
+- `g:{id}:state` also has `startedAt`, `endedAt` and `saved`; each answer in `g:{id}:a:{i}` also has `responseMs`, because the next question overwrites `startsAt`.
+
 **Answer acceptance script (`submitAnswer.lua`)** — one atomic round trip:
 1. `TIME` → now.
 2. Reject unless `phase == QUESTION` and `qIndex == i` and `now >= startsAt` and `now <= endsAt` (→ `WINDOW_CLOSED` / `NOT_STARTED`).
@@ -290,13 +295,15 @@ Quiz        { _id, ownerId, title, description?, status: 'draft'|'published',
               createdAt, updatedAt }
 GameSession { _id, code, quizId, hostId, quizSnapshot (embedded copy at start),
               status: 'ended'|'aborted', startedAt, endedAt, playerCount,
-              questionStats: [ { qIndex, answered, correct, avgResponseMs, distribution: {optionId: n} } ],
+              questionStats: [ { qIndex, eligible, answered, correct, avgResponseMs, distribution: {optionId: n} } ],
               hardestQIndex }
-PlayerResult{ _id, gameId, playerId, nickname, finalScore, rank, correctCount,
+PlayerResult{ _id, gameId, playerId, nickname, finalScore, rank, correctCount, fromQ,
               answers: [ { qIndex, optionIds, correct, responseMs, points } ] }
 ```
 
 - **`published` always means complete** (added 2026-12-23): a save that leaves a published quiz incomplete moves it back to `draft`, so `POST /api/games` can rely on the status. Two tabs editing the same quiz: the last save wins.
+- **What the numbers mean** (approved 2026-12-23): `eligible` = players who could answer a question; `fromQ` = the first question a late joiner could answer. Accuracy = correct ÷ eligible, so no answer counts as wrong and late joiners are not blamed for earlier questions. Average response time covers all given answers. Hardest question = lowest accuracy; on a tie the slower one, then the earlier one. Kicked players appear nowhere.
+- **`status`** (approved 2026-12-23): `ended` when every question was played, `aborted` when the host ended early. Questions never asked are not in `questionStats`. A game ended in the lobby is not saved.
 - **Embed** questions in Quiz: always read and written together, capped at 50 questions → far under 16 MB.
 - **Embed a `quizSnapshot`** in GameSession: later quiz edits must not rewrite history.
 - **Separate `PlayerResult` collection** (reference by `gameId`): lets the CSV export stream with a cursor and keeps GameSession small; written with one `insertMany` (1 operation regardless of player count).
@@ -313,6 +320,11 @@ Every replica runs a worker for each queue (2 workers per queue total — this a
 | `email` / `email-report` | after persist succeeds | `{gameId}-report` | 5, exponential 30 s | Resend `Idempotency-Key: report-{gameId}` header |
 
 BullMQ ignores a second `add` with the same jobId while the job exists, so double triggers collapse at enqueue time too. `removeOnComplete: {age: 86400}`, `removeOnFail: {age: 7*86400}`. Failed jobs are visible in `/metrics` (queue counts).
+
+**Amendments approved 2026-12-23 (Phase 4):**
+- **A sweep backs up the persist job.** A replica can die between ending a game and adding its job, and 8 attempts cover only about 4 minutes of a MongoDB outage; after that BullMQ ignores a new job, because the failed one keeps its id. So every replica looks each 30 s for games in `games:active` that have ended but are not saved, and starts their job again.
+- **"Email me the report" uses its own job id and idempotency key** (`{gameId}-report-{time}`, `report-{gameId}-{time}`), as BullMQ and Resend would ignore the automatic ones for 24 h. Limit: 5 per host per hour.
+- **Without `RESEND_API_KEY`** the report job logs one line and succeeds, and the results page says so in place of the button.
 
 ### D9. Host auth and player rejoin tokens — APPROVED 2026-12-19
 
@@ -497,10 +509,10 @@ See D7 (MongoDB) and D6 (Redis).
 | POST | `/api/quizzes/:id/duplicate` | access (owner) | copy as draft "(copy)" |
 | POST | `/api/quizzes/:id/publish` | access (owner) | validate completeness, set `published`; else 422 with `problems` |
 | POST | `/api/games` | access | `{quizId}` (published only) → create live game in Redis → `{gameId, code}` |
-| GET | `/api/games` | access | host's past games |
-| GET | `/api/games/:id` | access (owner) | results + analytics |
+| GET | `/api/games` | access | host's past games, the latest 100 |
+| GET | `/api/games/:id` | access (owner) | `{state: 'saved', results}` with analytics, or `{state: 'live' \| 'saving'}` while there are none (approved 2026-12-23) |
 | GET | `/api/games/:id/results.csv` | access (owner) | streamed CSV |
-| POST | `/api/games/:id/email-report` | access (owner) | re-send the report (enqueues job) |
+| POST | `/api/games/:id/email-report` | access (owner) | re-send the report (enqueues job); 409 without `RESEND_API_KEY`; 5 per hour |
 | GET | `/api/rooms/:code` | – | `{exists, locked, phase}` for the join screen (rate-limited) |
 | GET | `/health` | – | liveness: process up |
 | GET | `/ready` | – | readiness: Redis + Mongo ping |
@@ -564,7 +576,7 @@ Error codes: `BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, ROOM_LOCKED, ROOM
 ### 4.3 The three views
 - **Editor** (desktop-first): left list of questions (up/down reorder), right edit panel; keyboard: `Alt+↑/↓` move question, `Ctrl+S` save. Autosave draft every 3 s of inactivity.
 - **Host control** (laptop): lobby with code, lock toggle, player chips with kick; during game: current question, answered count, "Close now", "Next", "End game", mini leaderboard. Doesn't show the big-screen content to save space.
-- **Projector** (big screen, read-only): huge room code + QR in lobby; question + options + countdown; reveal with distribution bars; top-10 leaderboard; podium. High contrast, ≥ 32 px text.
+- **Projector** (big screen, read-only): huge room code + QR in lobby; question + options + countdown; reveal with distribution bars; top-10 leaderboard; podium. High contrast, ≥ 32 px text; only questions too long for the screen get smaller, down to 20 px (approved 2026-12-23).
 - **Player** (phone, mobile-first): one-thumb layout, answer grid fills the screen, haptic `navigator.vibrate` on correct/incorrect where supported.
 
 ### 4.4 UX states (player unless noted)
@@ -625,7 +637,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 - [x] [CLAUDE] Socket handlers for /host and /play, rooms, acks, zod validation, rate limits, nickname filter.
 - [x] [CLAUDE] Two-instance socket integration tests (cross-replica game, late answer, duplicate answer, rejoin, kill instance mid-question).
 - [x] [CLAUDE] Web: player flow, host control, projector, socket middleware + `gameSlice`, reconnect banner + auto-rejoin, kick/lock, late join.
-- [ ] [ME] Deploy; play a real game with 3–5 friends on their phones; note every rough edge.
+- [x] [ME] Deploy; play a real game with 3–5 friends on their phones; note every rough edge.
 
 **Amendment approved 2026-12-23:** ending a game during a question reveals that question first, so the final scores never contain points nobody saw.
 
@@ -634,9 +646,11 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 4 — Game end, results, report (Day 9: Sun 27 Dec)
 
-- [ ] [CLAUDE] `persist-game` job, GameSession/PlayerResult, analytics (accuracy, avg response, hardest question), results page, CSV stream, `email-report` via Resend, podium animation.
-- [ ] [CLAUDE] `/metrics` endpoint.
+- [x] [CLAUDE] `persist-game` job, GameSession/PlayerResult, analytics (accuracy, avg response, hardest question), results page, CSV stream, `email-report` via Resend, podium animation.
+- [x] [CLAUDE] `/metrics` endpoint.
 - [ ] [ME] Deploy; run a game; receive the email; download CSV.
+
+**Amendment approved 2026-12-23:** the page fetches the CSV and then saves it, instead of linking to the API. With site and API on unrelated domains, Firefox keeps the login cookie separate per site, so a link would arrive logged out; it would also fail once the access token has expired.
 
 **Acceptance:** after a game, results page + CSV + email all match; re-running the persist job doesn't duplicate data (test).
 
@@ -672,8 +686,8 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | `COOKIE_SECURE` | server | `false` | `true` |
 | `COOKIE_SAMESITE` | server | `lax` | `none` while on sslip.io + vercel.app; `lax` once on your own domain |
 | `APP_URL` | server (email links) | `http://localhost:5173` | `https://app.example.com` |
-| `RESEND_API_KEY` | server | optional (emails logged instead when empty) | from Resend |
-| `EMAIL_FROM` | server | – | `QuizArena <reports@example.com>` |
+| `RESEND_API_KEY` | server | optional (emails not sent when empty) | from Resend |
+| `EMAIL_FROM` | server | required once `RESEND_API_KEY` is set | `QuizArena <reports@example.com>` |
 | `METRICS_TOKEN` | server | `dev` | `openssl rand -hex 24` |
 | `LOG_LEVEL` | server | `debug` | `info` |
 | `TRUST_PROXY` | server | `0` | `1` (Caddy in front → real client IP for rate limits) |
@@ -702,7 +716,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 - **Logs:** pino JSON to stdout → Docker json-file (rotated). Every log line carries `instance`, and request logs carry `reqId`; socket events log `gameId`, `event`, `playerId`, duration. Read with `docker compose logs -f server-1 | npx pino-pretty` (on the laptop: `ssh quizarena 'cd /opt/quizarena && docker compose logs -f --no-log-prefix server-1' | pnpm dlx pino-pretty`).
 - **`/health`**: 200 if the process is up (Caddy + Docker health checks). **`/ready`**: pings Redis and Mongo (used after deploys).
-- **`/metrics`** (bearer token, JSON): per instance — uptime, connected sockets per namespace, event-loop lag p99 (`perf_hooks.monitorEventLoopDelay`), heap used, active games (count of `room:*` via a Redis set `games:active`), BullMQ counts per queue (waiting/active/delayed/failed), answers accepted/rejected counters since boot.
+- **`/metrics`** (bearer token, JSON): per instance — uptime, connected sockets per namespace, event-loop lag p99 (`perf_hooks.monitorEventLoopDelay`), heap and process memory used, running and unsaved games (from the Redis set `games:active`), BullMQ counts per queue (waiting/active/delayed/failed), answers accepted/duplicate/rejected since boot. `games` and `queues` are `null` while Redis does not answer.
 - **Admin view:** cut (Scope B). `curl -H "Authorization: Bearer …" https://api.example.com/metrics | jq` replaces it.
 - **CloudWatch (free basic metrics):** CPU utilization alarm (> 80% for 10 min) and `StatusCheckFailed` alarm with EC2 **recover** action, both emailing you via SNS. (Memory isn't in basic metrics without the CloudWatch agent — we use `docker stats` and `/metrics` instead.)
 
