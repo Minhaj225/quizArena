@@ -6,8 +6,11 @@ import { settleSaves } from '../editor/saveQueue';
 import { useAppDispatch } from '../store';
 import { Button } from './Button';
 
-/** Layout for every host page: shows it to logged-in hosts and sends others to the login page. */
-export function RequireAuth() {
+/**
+ * Layout for every host page: shows it to logged-in hosts and sends others to the login page.
+ * `bare` leaves out the site header, for the big screen.
+ */
+export function RequireAuth({ bare = false }: { bare?: boolean }) {
   const location = useLocation();
   const dispatch = useAppDispatch();
   const [loggedOut, setLoggedOut] = useState(false);
@@ -42,6 +45,7 @@ export function RequireAuth() {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?next=${next}`} replace />;
   }
+  if (user && bare) return <Outlet />;
   if (user) {
     return (
       <>

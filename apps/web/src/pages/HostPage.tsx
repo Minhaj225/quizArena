@@ -1,47 +1,24 @@
 import type { HostSnapshot, LobbyPlayer } from '@quizarena/shared';
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
-import { PageSkeleton } from '../components/RequireAuth';
-import { ConnectionBanner } from '../game/ConnectionBanner';
 import { Countdown } from '../game/Countdown';
 import { formatCode } from '../game/format';
-import { isPlayer } from '../game/gameSlice';
 import {
-  attachHost,
   closeQuestion,
   endGame,
   kickPlayer,
-  leaveGame,
   nextQuestion,
   setLocked,
   startGame,
 } from '../game/gameThunks';
+import { HostGame } from '../game/HostGame';
 import { Leaderboard } from '../game/Leaderboard';
-import { NewVersion } from '../game/NewVersion';
 import { Podium } from '../game/Podium';
 import { useAppDispatch, useAppSelector } from '../store';
-import { NotFoundPage } from './NotFoundPage';
 
 export function HostPage() {
-  const { gameId = '' } = useParams();
-  const dispatch = useAppDispatch();
-  const { snapshot, notice } = useAppSelector((state) => state.game);
-  const { status, lastError } = useAppSelector((state) => state.connection);
-
-  useEffect(() => {
-    dispatch(attachHost({ gameId, role: 'control' }));
-    return () => void dispatch(leaveGame());
-  }, [dispatch, gameId]);
-
-  if (status === 'error') return <NewVersion error={lastError} />;
-  if (notice) return <NotFoundPage what="Game" to="/dashboard" label="Go to your quizzes" />;
-  return (
-    <>
-      <ConnectionBanner />
-      {snapshot && !isPlayer(snapshot) ? <Control snapshot={snapshot} /> : <PageSkeleton />}
-    </>
-  );
+  return <HostGame role="control">{(snapshot) => <Control snapshot={snapshot} />}</HostGame>;
 }
 
 type Command = ReturnType<typeof startGame>;

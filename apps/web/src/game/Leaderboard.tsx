@@ -3,13 +3,13 @@ import { formatNumber } from './format';
 
 export function Leaderboard({
   players,
-  className,
+  className = 'divide-line',
 }: {
   players: RankedPlayer[];
   className?: string;
 }) {
   return (
-    <ol aria-label="Leaderboard" className={`divide-y divide-line ${className ?? ''}`}>
+    <ol aria-label="Leaderboard" className={`divide-y ${className}`}>
       {players.map(({ rank, nickname, score }, index) => (
         <li key={index} className="flex items-baseline gap-[1em] py-[0.35em]">
           <span className="w-[1.5em] text-right font-extrabold tabular-nums">{rank}</span>

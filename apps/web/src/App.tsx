@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { NewQuizPage } from './pages/NewQuizPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlayPage } from './pages/PlayPage';
+import { ProjectorPage } from './pages/ProjectorPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StatusPage } from './pages/StatusPage';
 
@@ -24,6 +25,9 @@ export function App() {
         <Route path="/quizzes/new" element={<NewQuizPage />} />
         <Route path="/quizzes/:id/edit" element={<EditorPage />} />
         <Route path="/host/:gameId" element={<HostPage />} />
+      </Route>
+      <Route element={<RequireAuth bare />}>
+        <Route path="/projector/:gameId" element={<ProjectorPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
