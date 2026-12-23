@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
 import { Countdown } from '../game/Countdown';
-import { formatCode } from '../game/format';
+import { formatCode, formatPlayers } from '../game/format';
 import {
   closeQuestion,
   endGame,
@@ -43,12 +43,14 @@ function Control({ snapshot }: { snapshot: HostSnapshot }) {
         <h1 className="text-3xl font-extrabold wrap-anywhere">{title}</h1>
         <p className="sr-only">{formatCode(code)}</p>
         <Podium players={podium ?? []} />
-        <p className="text-ink-soft">
-          Results are not saved yet. Note down what you need before you close this page.
-        </p>
-        <Link to="/dashboard" className={buttonClass('primary', 'justify-self-center')}>
-          Go to your quizzes
-        </Link>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link to={`/games/${gameId}`} className={buttonClass()}>
+            See results
+          </Link>
+          <Link to="/dashboard" className={buttonClass('secondary')}>
+            Go to your quizzes
+          </Link>
+        </div>
       </main>
     );
   }
@@ -118,7 +120,7 @@ function Control({ snapshot }: { snapshot: HostSnapshot }) {
           />
         )}
         <section className="grid content-start gap-3">
-          <h2 className="font-bold">{playerCount === 1 ? '1 player' : `${playerCount} players`}</h2>
+          <h2 className="font-bold">{formatPlayers(playerCount)}</h2>
           <PlayerChips
             players={players}
             disabled={!online}

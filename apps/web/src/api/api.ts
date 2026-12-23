@@ -1,6 +1,8 @@
 import type {
   CreatedGame,
   CreateQuizBody,
+  GameResultsResponse,
+  GameSummaryDto,
   LoginBody,
   QuizDto,
   QuizSummaryDto,
@@ -11,6 +13,7 @@ import type {
 } from '@quizarena/shared';
 import type { ThunkAction, UnknownAction } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
+import { saveFile } from '../results/downloadCsv';
 import { baseQueryWithRefresh } from './baseQuery';
 
 const QUIZ_LIST = { type: 'Quiz', id: 'LIST' } as const;
@@ -72,6 +75,33 @@ export const api = createApi({
     createGame: build.mutation<CreatedGame, string>({
       query: (quizId) => ({ url: '/games', method: 'POST', body: { quizId } }),
     }),
+    listGames: build.query<GameSummaryDto[], void>({
+      query: () => ({ url: '/games' }),
+      providesTags: ['Game'],
+    }),
+    getResults: build.query<GameResultsResponse, string>({
+      query: (id) => ({ url: `/games/${encodeURIComponent(id)}` }),
+      providesTags: ['Game'],
+    }),
+    /**
+     * Fetched by the page and not opened as a link: browsers keep the login apart for a site and an
+     * API on unrelated domains, and a link could not renew an expired login. The file is saved here,
+     * so that it does not end up in the store.
+     */
+    downloadResults: build.mutation<null, { id: string; fileName: string }>({
+      queryFn: async ({ id, fileName }, _api, _extra, baseQuery) => {
+        const { data, error } = await baseQuery({
+          url: `/games/${id}/results.csv`,
+          responseHandler: (response) => (response.ok ? response.blob() : response.json()),
+        });
+        if (error) return { error };
+        saveFile(data as Blob, fileName);
+        return { data: null };
+      },
+    }),
+    sendReport: build.mutation<null, string>({
+      query: (id) => ({ url: `/games/${id}/email-report`, method: 'POST' }),
+    }),
     getRoom: build.query<RoomInfo, string>({
       query: (code) => ({ url: `/rooms/${encodeURIComponent(code)}` }),
       // A room can be locked or closed at any moment.
@@ -121,4 +151,8 @@ export const {
   usePublishQuizMutation,
   useCreateGameMutation,
   useGetRoomQuery,
+  useListGamesQuery,
+  useGetResultsQuery,
+  useDownloadResultsMutation,
+  useSendReportMutation,
 } = api;

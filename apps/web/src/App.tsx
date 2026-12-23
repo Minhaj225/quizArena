@@ -10,6 +10,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PlayPage } from './pages/PlayPage';
 import { ProjectorPage } from './pages/ProjectorPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResultsPage } from './pages/ResultsPage';
 import { StatusPage } from './pages/StatusPage';
 
 export function App() {
@@ -24,6 +25,7 @@ export function App() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/quizzes/new" element={<NewQuizPage />} />
         <Route path="/quizzes/:id/edit" element={<EditorPage />} />
+        <Route path="/games/:gameId" element={<ResultsPage />} />
         <Route path="/host/:gameId" element={<HostPage />} />
       </Route>
       <Route element={<RequireAuth bare />}>

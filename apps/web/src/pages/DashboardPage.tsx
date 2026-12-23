@@ -4,10 +4,11 @@ import { Link } from 'react-router';
 import { useDeleteQuizMutation, useDuplicateQuizMutation, useListQuizzesQuery } from '../api/api';
 import { errorMessage } from '../api/baseQuery';
 import { Button, buttonClass } from '../components/Button';
+import { LoadFailed } from '../components/LoadFailed';
 import { StatusTag } from '../components/StatusTag';
+import { formatDate } from '../game/format';
+import { PastGames } from '../results/PastGames';
 import { useHostQuiz } from './useHostQuiz';
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function DashboardPage() {
   const { data: quizzes, error, isFetching, refetch } = useListQuizzesQuery();
@@ -24,12 +25,7 @@ export function DashboardPage() {
       {quizzes ? (
         <QuizList quizzes={quizzes} />
       ) : error ? (
-        <div className="grid justify-items-start gap-4">
-          <p role="alert">{errorMessage(error)}</p>
-          <Button disabled={isFetching} onClick={() => void refetch()}>
-            Try again
-          </Button>
-        </div>
+        <LoadFailed error={error} disabled={isFetching} onRetry={() => void refetch()} />
       ) : (
         <div role="status" aria-label="Loading quizzes" className="grid gap-px">
           {[0, 1, 2].map((row) => (
@@ -37,6 +33,7 @@ export function DashboardPage() {
           ))}
         </div>
       )}
+      <PastGames />
     </main>
   );
 }
@@ -92,7 +89,7 @@ function QuizList({ quizzes }: { quizzes: QuizSummaryDto[] }) {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-soft">
                   <StatusTag status={status} />
                   <span>{questionCount === 1 ? '1 question' : `${questionCount} questions`}</span>
-                  <span>Edited {dateFormat.format(new Date(updatedAt))}</span>
+                  <span>Edited {formatDate(updatedAt)}</span>
                 </div>
               </div>
               {status === 'published' && (

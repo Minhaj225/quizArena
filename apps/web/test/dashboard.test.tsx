@@ -1,4 +1,4 @@
-import type { QuizDto, QuizSummaryDto } from '@quizarena/shared';
+import type { GameSummaryDto, QuizDto, QuizSummaryDto } from '@quizarena/shared';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { api } from '../src/api/api';
@@ -101,6 +101,58 @@ describe('dashboard', () => {
     const { user } = renderApp('/dashboard', handlers);
     await user.click(await screen.findByRole('button', { name: 'Duplicate Geography' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Something went wrong. Try again.');
+  });
+});
+
+describe('past games', () => {
+  const past = (change: Partial<GameSummaryDto>): GameSummaryDto => ({
+    ...{ id: 'g1', title: 'Geography', status: 'ended', startedAt: now, endedAt: now },
+    ...{ playerCount: 12, questionCount: 5, ...change },
+  });
+  const list = () => screen.findByRole('list', { name: 'Past games' });
+
+  it('lists them with a link to their results', async () => {
+    const games = [past({}), past({ id: 'g2', title: ' ', status: 'aborted', playerCount: 1 })];
+    renderApp('/dashboard', { ...server([]), 'GET /api/games': () => ({ body: games }) });
+    const [first, second] = within(await list()).getAllByRole('listitem');
+    expect(first?.textContent).toContain('12 players');
+    expect(first?.textContent).toContain('2026');
+    expect(first?.textContent).not.toContain('Ended early');
+    expect(second?.textContent).toContain('Untitled quiz');
+    expect(second?.textContent).toMatch(/1 player(?!s)/);
+    expect(second?.textContent).toContain('Ended early');
+    const link = within(first as HTMLElement).getByRole('link', { name: 'Geography' });
+    expect(link.getAttribute('href')).toBe('/games/g1');
+  });
+
+  it('explains the empty list', async () => {
+    renderApp('/dashboard', server([summary({})]));
+    expect(await screen.findByText('Results appear here when a game has ended.')).toBeTruthy();
+  });
+
+  it('asks again on every visit, because a game may have ended since', async () => {
+    const { calls, user } = renderApp('/dashboard', {
+      ...server([]),
+      'GET /api/games': () => ({ body: [past({})] }),
+    });
+    await user.click(await screen.findByRole('link', { name: 'Create your first quiz' }));
+    await user.click(await screen.findByRole('link', { name: 'QuizArena' }));
+    await list();
+    await waitFor(() => expect(count(calls, 'GET /api/games')).toBe(2));
+  });
+
+  it.each([
+    ['GET /api/games', 'Geography (quiz)'],
+    ['GET /api/quizzes', 'Geography (game)'],
+  ])('shows the other list when %s fails', async (failing, name) => {
+    renderApp('/dashboard', {
+      ...server([summary({ title: 'Geography (quiz)' })]),
+      'GET /api/games': () => ({ body: [past({ title: 'Geography (game)' })] }),
+      [failing]: () => ({ status: 500, body: {} }),
+    });
+    expect(await screen.findByRole('link', { name })).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
 
