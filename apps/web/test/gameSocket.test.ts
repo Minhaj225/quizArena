@@ -9,10 +9,19 @@ import {
   submitAnswer,
 } from '../src/game/gameThunks';
 import { loadSeat, saveSeat } from '../src/game/seatStore';
+import { api } from '../src/api/api';
 import { createStore } from '../src/store';
 import { fakeSockets, ok, refuse, type Replies } from './helpers/fakeSocket';
 import { asking, CODE, GAME, hostSnapshot, playerSnapshot, reveal } from './helpers/game';
-import { ana, loggedIn, loggedOut, offline, stubFetch, unauthorized } from './helpers/render';
+import {
+  ana,
+  loggedIn,
+  loggedOut,
+  offline,
+  stubFetch,
+  unauthorized,
+  type Handlers,
+} from './helpers/render';
 
 const seat = { gameId: GAME, playerId: 'p1', rejoinToken: 'secret' };
 const welcome: Replies = {
@@ -291,6 +300,26 @@ describe('the host', () => {
       t.host.refuseConnection('UNAUTHORIZED');
       await wait(60_000);
       expect(t.host.connect).not.toHaveBeenCalled();
+    });
+
+    it('gets it renewed after an outage, although who they are is known already', async () => {
+      const handlers: Handlers = { ...loggedIn };
+      stubFetch(handlers);
+      const t = setup();
+      await t.dispatch(api.endpoints.getMe.initiate());
+      t.host.autoOpen = false;
+      attach(t);
+      handlers['GET /api/auth/me'] = offline;
+      t.host.refuseConnection('UNAUTHORIZED');
+      await wait(10);
+      // Still refused, because nothing was renewed.
+      t.host.refuseConnection('UNAUTHORIZED');
+      await wait(10);
+      expect(t.store.getState().connection.status).toBe('reconnecting');
+      handlers['GET /api/auth/me'] = () => ({ body: ana });
+      t.host.autoOpen = true;
+      await wait(3000);
+      expect(t.game().snapshot).not.toBeNull();
     });
 
     it('keeps trying while the API is unreachable', async () => {

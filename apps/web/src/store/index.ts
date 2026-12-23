@@ -14,10 +14,11 @@ export function createStore(deps: { createSocket?: typeof createSocket } = {}) {
     // Asking who is logged in renews an expired login on the way, and shows the login page if that
     // fails (see RequireAuth).
     renewLogin: async () => {
-      const { data } = await store.dispatch(
+      const { data, isError } = await store.dispatch(
         api.endpoints.getMe.initiate(undefined, { forceRefetch: true, subscribe: false }),
       );
-      if (data === undefined) return 'UNREACHABLE';
+      // After a failure, `data` still holds the earlier answer.
+      if (isError || data === undefined) return 'UNREACHABLE';
       return data ? 'RENEWED' : 'LOGGED_OUT';
     },
   });
