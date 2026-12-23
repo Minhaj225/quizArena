@@ -282,7 +282,7 @@ Only REST, game-start and game-end touch Atlas; nothing in the live answer path 
 
 ```ts
 User        { _id, email (unique, lowercased), passwordHash, name, createdAt }
-RefreshToken{ _id, userId, familyId, tokenHash (unique), expiresAt (TTL index), revokedAt?, replacedBy? }
+RefreshToken{ _id, userId, familyId (indexed), tokenHash (unique), expiresAt (TTL index), revokedAt?, replacedBy? }
 Quiz        { _id, ownerId, title, description?, status: 'draft'|'published',
               questions: [ { id, type: 'single'|'multi'|'tf', text, options:[{id,text}],
                              correctOptionIds:[id], timeLimitSec (5–120), points (0|500|1000|2000) } ],
@@ -295,6 +295,7 @@ PlayerResult{ _id, gameId, playerId, nickname, finalScore, rank, correctCount,
               answers: [ { qIndex, optionIds, correct, responseMs, points } ] }
 ```
 
+- **`published` always means complete** (added 2026-12-23): a save that leaves a published quiz incomplete moves it back to `draft`, so `POST /api/games` can rely on the status. Two tabs editing the same quiz: the last save wins.
 - **Embed** questions in Quiz: always read and written together, capped at 50 questions → far under 16 MB.
 - **Embed a `quizSnapshot`** in GameSession: later quiz edits must not rewrite history.
 - **Separate `PlayerResult` collection** (reference by `gameId`): lets the CSV export stream with a cursor and keeps GameSession small; written with one `insertMany` (1 operation regardless of player count).
@@ -317,6 +318,7 @@ BullMQ ignores a second `add` with the same jobId while the job exists, so doubl
 **Host:**
 - Register/login → `argon2id` password check → issue **access JWT (15 min)** and **refresh token (7 days)**, both `httpOnly; Secure; SameSite=Lax` cookies. The access cookie has `Path=/`; the refresh cookie has `Path=/api/auth` so it's only sent to auth endpoints.
 - Refresh token is an opaque random 32-byte value (not a JWT); only its SHA-256 hash is stored (`RefreshToken`). **Rotation with reuse detection:** each refresh revokes the old token and issues a new one in the same `familyId`. If a revoked token is presented again, the whole family is revoked (someone stole and used a token) → user must log in again.
+- **Grace window** (amendment approved 2026-12-23): a token presented again within **10 s** of its rotation gets another token in the same family. Host control and projector are two tabs sharing one cookie; without this, both refreshing at once would look like theft and log the host out mid-game. Cost: a stolen token replayed within those 10 s goes undetected.
 - RTK Query base query: on 401, call `/api/auth/refresh` once (mutex so parallel requests don't stampede), then retry.
 - Socket `/host` handshake reads the access cookie (sent automatically because `app.` and `api.` are same-site and the client uses `withCredentials: true`). Expired access token mid-game: the client refreshes over REST and reconnects; the server keeps the socket until disconnect.
 - CSRF: SameSite=Lax blocks cross-site POSTs; additionally the server rejects state-changing requests whose `Origin` isn't `CORS_ORIGIN`, and only accepts `application/json` bodies.
@@ -481,8 +483,8 @@ See D7 (MongoDB) and D6 (Redis).
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/auth/register` | – | create host account → sets cookies |
-| POST | `/api/auth/login` | – | login → sets cookies (rate-limited 5/min per IP+email) |
+| POST | `/api/auth/register` | – | create host account → sets cookies (rate-limited 20/h per IP) |
+| POST | `/api/auth/login` | – | login → sets cookies (rate-limited 5/min per IP+email, 60/min per IP) |
 | POST | `/api/auth/refresh` | refresh cookie | rotate refresh, new access cookie |
 | POST | `/api/auth/logout` | refresh cookie | revoke family, clear cookies |
 | GET | `/api/auth/me` | access | current user |
@@ -492,7 +494,7 @@ See D7 (MongoDB) and D6 (Redis).
 | PATCH | `/api/quizzes/:id` | access (owner) | update (full questions array, zod-validated) |
 | DELETE | `/api/quizzes/:id` | access (owner) | delete |
 | POST | `/api/quizzes/:id/duplicate` | access (owner) | copy as draft "(copy)" |
-| POST | `/api/quizzes/:id/publish` | access (owner) | validate completeness, set `published` |
+| POST | `/api/quizzes/:id/publish` | access (owner) | validate completeness, set `published`; else 422 with `problems` |
 | POST | `/api/games` | access | `{quizId}` (published only) → create live game in Redis → `{gameId, code}` |
 | GET | `/api/games` | access | host's past games |
 | GET | `/api/games/:id` | access (owner) | results + analytics |
@@ -521,7 +523,7 @@ See D7 (MongoDB) and D6 (Redis).
 | /host | `question:next` | `{gameId, qIndex}` | `{}` | host |
 | /host | `game:end` | `{gameId}` | `{}` | host |
 
-Error codes: `BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, ROOM_LOCKED, NICKNAME_TAKEN, NICKNAME_REJECTED, GAME_STARTED` (late join policy, §4), `WINDOW_CLOSED, NOT_STARTED, KICKED, RATE_LIMITED, PROTOCOL_MISMATCH, INTERNAL`.
+Error codes: `BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, ROOM_LOCKED, NICKNAME_TAKEN, NICKNAME_REJECTED, GAME_STARTED` (late join policy, §4), `WINDOW_CLOSED, NOT_STARTED, KICKED, RATE_LIMITED, PROTOCOL_MISMATCH, INTERNAL`. REST only: `EMAIL_TAKEN` (409), `CONFLICT` (409, simultaneous writes), `QUIZ_INCOMPLETE` (422).
 
 **Server → client**
 
@@ -545,7 +547,8 @@ Error codes: `BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, ROOM_LOCKED, NICK
 
 | Route | View | Auth |
 |---|---|---|
-| `/` | Landing: big "Enter game code" + "Host sign in" | – |
+| `/` | Landing: "Host a quiz" (→ sign in); big "Enter game code" from Phase 3 | – |
+| `/status` | Connection check (Phase 1): round trip and which replica answered | – |
 | `/play/:code?` | **Player** flow (code → nickname → lobby → question → result → podium) | – |
 | `/login`, `/register` | Auth forms | – |
 | `/dashboard` | Quiz list + past games | host |
@@ -606,9 +609,9 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 2 — Auth and quiz editor (Days 4–5: Tue 22 – Wed 23 Dec)
 
-- [ ] [CLAUDE] User + RefreshToken models; register/login/refresh/logout/me; rotation + reuse detection; Supertest suite.
-- [ ] [CLAUDE] Quiz model + CRUD + duplicate + publish validation; ownership checks; tests.
-- [ ] [CLAUDE] Web: auth pages, RTK Query base query with refresh mutex, protected routes, dashboard, editor (all question types, up/down reorder, autosave, publish errors).
+- [x] [CLAUDE] User + RefreshToken models; register/login/refresh/logout/me; rotation + reuse detection; Supertest suite.
+- [x] [CLAUDE] Quiz model + CRUD + duplicate + publish validation; ownership checks; tests.
+- [x] [CLAUDE] Web: auth pages, RTK Query base query with refresh mutex, protected routes, dashboard, editor (all question types, up/down reorder, autosave, publish errors).
 - [ ] [ME] Resend: sign up, create an API key (sends to your own address until the domain is verified).
 - [ ] [ME] Deploy the new tag (DEPLOYMENT.md §9) — your first rolling update.
 

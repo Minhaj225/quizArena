@@ -910,7 +910,7 @@ The full Socket.io round trip with `time:sync` is checked from the real frontend
 ### 8.3 Production site talks to the backend
 
 **Check it worked:**
-1. Open `https://app.example.com`. The Phase 1 status page shows **Connected**, a round-trip time in ms, and which instance answered. Reload a few times — you should see both `server-1` and `server-2`.
+1. Open `https://app.example.com/status`. The connection check shows **Connected**, a round-trip time in ms, and which instance answered. Reload a few times — you should see both `server-1` and `server-2`.
 2. `F12` → **Network** tab → filter **WS** → a `socket.io/?EIO=4&transport=websocket` connection with status **101 Switching Protocols**; its **Messages** tab shows the `time:sync` exchange.
 3. **CORS check** 🖥️ **My laptop (Fedora)**:
 ```bash
@@ -920,7 +920,7 @@ curl -si -H 'Origin: https://app.example.com' https://api.example.com/health | g
 curl -si -H 'Origin: https://evil.example.net' https://api.example.com/health | grep -i access-control
 # (no output — other origins get no CORS headers, so browsers block them)
 ```
-4. From Phase 2 on: log in on the site → `F12` → **Application → Cookies → https://api.example.com** shows `access` and `refresh` cookies with **HttpOnly ✓, Secure ✓, SameSite Lax**. Reload → still logged in. Repeat once in Safari/iPhone.
+4. From Phase 2 on: create an account on the site → `F12` → **Application → Cookies → https://api.example.com** (Firefox: **Storage → Cookies**) shows `access` and `refresh` with **HttpOnly ✓, Secure ✓** and **SameSite None** in the interim setup (§5.0), **Lax** once on your own domain. Reload → still logged in. Then delete only the `access` cookie and reload → still logged in, because the site used `refresh` to get a new one. Check Chrome and Firefox now, and Safari/iPhone only after the domain switch: until then it blocks these cookies and the login page says so.
 
 ---
 
@@ -929,6 +929,14 @@ curl -si -H 'Origin: https://evil.example.net' https://api.example.com/health | 
 ### 9.1 Deploy a new version (rolling restart)
 
 **What & why:** CI pushes an image tagged with the commit SHA. You choose when to deploy it. `deploy.sh` restarts **one replica at a time** and waits for it to be healthy before touching the other, so the API never fully goes down; connected sockets on the restarting replica reconnect to the other one and players rejoin automatically.
+
+**Before the first Phase 2 deploy** the server needs a valid `JWT_ACCESS_SECRET` (it was unused in Phase 1). ☁️ **EC2 server**:
+```bash
+cd /opt/quizarena
+grep -cE '^JWT_ACCESS_SECRET=.{32,}' .env     # must print 1
+grep -E '^COOKIE_(SECURE|SAMESITE)=' .env     # COOKIE_SECURE=true and COOKIE_SAMESITE=none (interim) or lax
+```
+If the first command prints `0`: `openssl rand -base64 48`, then `nano .env` and set `JWT_ACCESS_SECRET=<that value>`. With a missing or short secret the server refuses to start, and `deploy.sh` puts the old version back. Changing the secret later only means every host's page refreshes its session once.
 
 1. Merge to `main` → wait for **Actions → release** to go green → copy the SHA (ECR → `quizarena-server` → Images shows it too).
 
@@ -1141,9 +1149,10 @@ Write in the README's "Measured results" table, for each run: date, target (loca
 
 **(6) CORS or cookie errors in the browser**
 - Console: `blocked by CORS policy: No 'Access-Control-Allow-Origin'` → server `CORS_ORIGIN` must be **exactly** `https://app.example.com` (scheme, no trailing slash). Fix `.env` → `docker compose up -d server-1 server-2`.
-- The same setting guards WebSockets: a page whose origin isn't in `CORS_ORIGIN` (or the API's own hostname) is refused during the handshake, and the status page stays on **Reconnecting…**.
+- The same setting guards WebSockets: a page whose origin isn't in `CORS_ORIGIN` (or the API's own hostname) is refused during the handshake, and the `/status` page stays on **Reconnecting…**.
 - `…credentials mode is 'include'… must not be '*'` → origin must be explicit (it is, from env) and `credentials: true`.
-- Logged in but every request is 401 → cookies not stored: check `COOKIE_SECURE=true` and that you're on `https://app.example.com`, **not** the `*.vercel.app` URL (previews can't log in by design, PLAN.md D10).
+- Login page says **Your browser blocked the sign-in cookie**: the password was right, but the browser did not keep the cookies. In the interim setup (§5.0) that is expected in Safari/iPhone, in Chrome Incognito and wherever third-party cookies are blocked; use Chrome or Firefox in a normal window. If it happens there too, check `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (`lax` only on your own domain).
+- Every login or save answers 403 `Request from an unknown origin`: the page's address isn't in `CORS_ORIGIN`. Vercel **preview** URLs always end up here, by design (PLAN.md D10). Use the production URL.
 - Diagnose with 🖥️ the `curl -si -H 'Origin: …'` commands in §8.3.
 
 **(7) Atlas: server can't connect (`MongoServerSelectionError`, timeout)**

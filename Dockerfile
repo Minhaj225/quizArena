@@ -18,9 +18,11 @@ RUN pnpm install --offline --frozen-lockfile --ignore-scripts --filter server...
 FROM deps AS build
 COPY tsconfig.base.json ./
 RUN pnpm --filter server build
-# Production node_modules only. Source maps and TypeScript files are never read at runtime.
+# Production node_modules only, without files that are never read at runtime: source maps, TypeScript
+# files, docs, and argon2 binaries for other systems.
 RUN pnpm --filter server deploy --prod --legacy /out && cp -r apps/server/dist /out/dist \
-  && find /out/node_modules -type f \( -name '*.map' -o -name '*.ts' -o -name '*.mts' -o -name '*.cts' \) -delete
+  && find /out/node_modules -type f \( -name '*.map' -o -name '*.ts' -o -name '*.mts' -o -name '*.cts' -o -name '*.md' \) -delete \
+  && find /out/node_modules -type d -path '*/argon2/prebuilds/*' ! -name 'linux-*' -prune -exec rm -r {} +
 
 FROM node:24-slim AS runtime
 ENV NODE_ENV=production
