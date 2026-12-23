@@ -3,6 +3,7 @@ import { RequireAuth } from './components/RequireAuth';
 import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { NewQuizPage } from './pages/NewQuizPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { StatusPage } from './pages/StatusPage';
@@ -16,6 +17,7 @@ export function App() {
       <Route path="/status" element={<StatusPage />} />
       <Route element={<RequireAuth />}>
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/quizzes/new" element={<NewQuizPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

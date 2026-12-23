@@ -1,7 +1,17 @@
-import type { LoginBody, QuizDto, QuizSummaryDto, RegisterBody, UserDto } from '@quizarena/shared';
+import type {
+  CreateQuizBody,
+  LoginBody,
+  QuizDto,
+  QuizSummaryDto,
+  RegisterBody,
+  UpdateQuizBody,
+  UserDto,
+} from '@quizarena/shared';
 import type { ThunkAction, UnknownAction } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { baseQueryWithRefresh } from './baseQuery';
+
+const QUIZ_LIST = { type: 'Quiz', id: 'LIST' } as const;
 
 export const api = createApi({
   baseQuery: baseQueryWithRefresh((dispatch) => void dispatch(markLoggedOut())),
@@ -27,11 +37,51 @@ export const api = createApi({
     }),
     listQuizzes: build.query<QuizSummaryDto[], void>({
       query: () => ({ url: '/quizzes' }),
-      providesTags: [{ type: 'Quiz', id: 'LIST' }],
+      providesTags: [QUIZ_LIST],
     }),
     getQuiz: build.query<QuizDto, string>({
       query: (id) => ({ url: `/quizzes/${encodeURIComponent(id)}` }),
       providesTags: (_quiz, _error, id) => [{ type: 'Quiz', id }],
+    }),
+    createQuiz: build.mutation<QuizDto, CreateQuizBody>({
+      query: (body) => ({ url: '/quizzes', method: 'POST', body }),
+      invalidatesTags: [QUIZ_LIST],
+    }),
+    updateQuiz: build.mutation<QuizDto, { id: string; body: UpdateQuizBody }>({
+      query: ({ id, body }) => ({ url: `/quizzes/${id}`, method: 'PATCH', body }),
+      invalidatesTags: (quiz) => (quiz ? [QUIZ_LIST] : []),
+      // The cache changes at once, so an editor reopened during the request shows the edit.
+      onQueryStarted: async ({ id, body }, { dispatch, queryFulfilled }) => {
+        const { updateQueryData } = api.util;
+        const edit = dispatch(
+          updateQueryData('getQuiz', id, (quiz) => void Object.assign(quiz, body)),
+        );
+        try {
+          const { status, updatedAt } = (await queryFulfilled).data;
+          // Not the content: a newer edit may be in the cache already.
+          dispatch(
+            updateQueryData(
+              'getQuiz',
+              id,
+              (quiz) => void Object.assign(quiz, { status, updatedAt }),
+            ),
+          );
+        } catch {
+          edit.undo();
+        }
+      },
+    }),
+    deleteQuiz: build.mutation<null, string>({
+      query: (id) => ({ url: `/quizzes/${id}`, method: 'DELETE' }),
+      invalidatesTags: (_result, error, id) => (error ? [] : [QUIZ_LIST, { type: 'Quiz', id }]),
+    }),
+    duplicateQuiz: build.mutation<QuizDto, string>({
+      query: (id) => ({ url: `/quizzes/${id}/duplicate`, method: 'POST' }),
+      invalidatesTags: [QUIZ_LIST],
+    }),
+    publishQuiz: build.mutation<QuizDto, string>({
+      query: (id) => ({ url: `/quizzes/${id}/publish`, method: 'POST' }),
+      invalidatesTags: (quiz) => (quiz ? [QUIZ_LIST, { type: 'Quiz', id: quiz.id }] : []),
     }),
   }),
 });
@@ -53,4 +103,9 @@ export const {
   useLogoutMutation,
   useListQuizzesQuery,
   useGetQuizQuery,
+  useCreateQuizMutation,
+  useUpdateQuizMutation,
+  useDeleteQuizMutation,
+  useDuplicateQuizMutation,
+  usePublishQuizMutation,
 } = api;
