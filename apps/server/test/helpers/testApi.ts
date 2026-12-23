@@ -25,6 +25,7 @@ export function testApi(opts: { env?: NodeJS.ProcessEnv; redis?: Redis } = {}) {
   return {
     config,
     app,
+    redis,
     /** A browser on the web app's origin: keeps cookies between requests. */
     agent: (ip = randomIp()) =>
       request.agent(app).set('Origin', TEST_ORIGIN).set('X-Forwarded-For', ip),

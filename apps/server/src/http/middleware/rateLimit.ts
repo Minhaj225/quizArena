@@ -5,10 +5,14 @@ import { RateLimiterMemory, RateLimiterRedis, RateLimiterRes } from 'rate-limite
 import { HttpError } from '../errors.js';
 
 export type RateLimit = {
+  /** Counts one attempt. Returns how many ms to wait when there were too many, else null. */
+  take: (key: string) => Promise<number | null>;
   /** Counts one request, or throws a 429. */
   hit: (key: string, res: Response) => Promise<void>;
   reset: (key: string) => Promise<void>;
 };
+
+export const TOO_MANY_ATTEMPTS = 'Too many attempts. Wait a moment and try again.';
 
 /** Counts in Redis, which both replicas share, and in this process while Redis is down. */
 export function createRateLimit(
@@ -24,19 +28,22 @@ export function createRateLimit(
     rejectIfRedisNotReady: true,
     insuranceLimiter: memory,
   });
+  async function take(key: string): Promise<number | null> {
+    try {
+      await limiter.consume(key);
+      return null;
+    } catch (err) {
+      if (err instanceof RateLimiterRes) return err.msBeforeNext;
+      throw err;
+    }
+  }
   return {
+    take,
     async hit(key, res) {
-      try {
-        await limiter.consume(key);
-      } catch (err) {
-        if (!(err instanceof RateLimiterRes)) throw err;
-        res.setHeader('Retry-After', Math.max(1, Math.ceil(err.msBeforeNext / 1000)));
-        throw new HttpError(
-          429,
-          ErrorCode.RATE_LIMITED,
-          'Too many attempts. Wait a moment and try again.',
-        );
-      }
+      const waitMs = await take(key);
+      if (waitMs === null) return;
+      res.setHeader('Retry-After', Math.max(1, Math.ceil(waitMs / 1000)));
+      throw new HttpError(429, ErrorCode.RATE_LIMITED, TOO_MANY_ATTEMPTS);
     },
     async reset(key) {
       await memory.delete(key);
