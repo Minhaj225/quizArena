@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import type { Config } from '../config.js';
 import { csrfGuard, jsonOnly } from './middleware/csrf.js';
 import { authRoutes } from './routes/auth.js';
+import { quizRoutes } from './routes/quizzes.js';
 
 /** Everything under /api. */
 export function createApi(deps: { config: Config; redis: Redis }): Router {
@@ -12,5 +13,6 @@ export function createApi(deps: { config: Config; redis: Redis }): Router {
   // Express's 100 kB default is less than a quiz of 50 long questions.
   api.use(express.json({ limit: '512kb' }));
   api.use('/auth', authRoutes(deps));
+  api.use('/quizzes', quizRoutes(deps));
   return api;
 }
