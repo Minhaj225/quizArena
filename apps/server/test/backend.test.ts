@@ -20,3 +20,11 @@ it('stops in time although a sleeping phone does not confirm the goodbye', async
   expect(Date.now() - startedAt).toBeLessThan(6000);
   ws._socket.destroy();
 }, 40_000);
+
+it('is not disturbed by a message that comes too late', async () => {
+  const server = await startInstance({ instanceId: 'late', redisUrl: TEST_REDIS_URL });
+  await server.close();
+  // The adapter does not wait for its messages. An unhandled rejection would fail this run.
+  server.io.of('/play').to('game').emit('lobby:update', {});
+  await new Promise((resolve) => setTimeout(resolve, 100));
+});

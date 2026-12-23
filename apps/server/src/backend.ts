@@ -38,6 +38,16 @@ export function createBackend(deps: {
   const { config, logger, mongoReady, group } = deps;
   const pub = createRedis(config.redisUrl, config.redisPassword, logger);
   const sub = createRedis(config.redisUrl, config.redisPassword, logger);
+  // The socket.io adapter does not look at the result, so a failure would be nobody's to handle.
+  const publish = pub.publish.bind(pub);
+  pub.publish = async (channel: string | Buffer, message: string | Buffer) => {
+    try {
+      return await publish(channel, message);
+    } catch (err) {
+      logger.debug({ err }, 'message to the other replicas was lost');
+      return 0;
+    }
+  };
 
   const io = createIo({ config, pub, sub, ...(group ? { channelPrefix: group } : {}) });
   const timers = createTimers({
