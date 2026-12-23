@@ -25,7 +25,12 @@ function originAllowed({ headers }: http.IncomingMessage, origins: string[]): bo
 }
 
 /** Not attached to an HTTP server yet. */
-export function createIo(deps: { config: Config; pub: Redis; sub: Redis }): Server {
+export function createIo(deps: {
+  config: Config;
+  pub: Redis;
+  sub: Redis;
+  channelPrefix?: string;
+}): Server {
   const { corsOrigins } = deps.config;
   return new Server({
     // WebSocket only, so no sticky sessions are needed (PLAN.md D11).
@@ -34,7 +39,11 @@ export function createIo(deps: { config: Config; pub: Redis; sub: Redis }): Serv
     allowRequest: (req, callback) => callback(null, originAllowed(req, corsOrigins)),
     pingInterval: 25_000,
     pingTimeout: 20_000,
-    adapter: createAdapter(deps.pub, deps.sub),
+    adapter: createAdapter(deps.pub, deps.sub, {
+      key: deps.channelPrefix ?? 'socket.io',
+      // How long to wait for another replica to say who is connected. It may just have died.
+      requestsTimeout: 500,
+    }),
   });
 }
 

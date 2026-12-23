@@ -39,8 +39,8 @@ const timeSync = (socket: Client): Promise<Ack<TimeSyncResponse>> =>
   socket.timeout(2000).emitWithAck('time:sync', { t0: Date.now() });
 
 beforeAll(async () => {
-  a = await startInstance({ instanceId: 'A', redisUrl: TEST_REDIS_URL });
-  b = await startInstance({ instanceId: 'B', redisUrl: TEST_REDIS_URL });
+  a = await startInstance({ instanceId: 'A', group: 'test-ab', redisUrl: TEST_REDIS_URL });
+  b = await startInstance({ instanceId: 'B', group: 'test-ab', redisUrl: TEST_REDIS_URL });
 });
 afterEach(() => {
   clients.splice(0).forEach((socket) => socket.disconnect());

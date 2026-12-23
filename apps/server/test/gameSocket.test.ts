@@ -282,3 +282,32 @@ describe('malformed messages', () => {
     expect(await store.state(gameId)).toMatchObject({ phase: 'LOBBY' });
   });
 });
+
+describe('a replica that has just died', () => {
+  it('does not keep anyone waiting', async () => {
+    const { gameId, code } = await game();
+    const ana = await playerOn(server);
+    const { playerId, rejoinToken } = await join(ana, code, 'Ana');
+    // Counted as a replica by the adapter, but it never answers.
+    const ghost = createRedis(TEST_REDIS_URL, undefined, pino({ level: 'silent' }));
+    await ghost.subscribe(
+      ...['/play', '/host'].map((name) => `${server.channelPrefix}-request#${name}#`),
+    );
+    try {
+      const startedAt = Date.now();
+      const { host, snapshot } = await attached(gameId);
+      const again = await playerOn(server);
+      await again.get('player:rejoin', { code, playerId, rejoinToken });
+      expect(Date.now() - startedAt).toBeLessThan(2000);
+      expect(snapshot.players).toMatchObject([{ id: playerId, connected: true }]);
+      ana.socket.disconnect();
+      again.socket.disconnect();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await ghost.quit();
+      // The update that could not be made is made up for.
+      await host.saw('lobby:update', (u) => u.players[0]?.connected === false);
+    } finally {
+      ghost.disconnect();
+    }
+  });
+});

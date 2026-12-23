@@ -11,11 +11,12 @@ export const TEST_REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
 export async function startInstance(opts: {
   instanceId: string;
   redisUrl: string;
-  /** Keeps the timers of parallel test files apart. Replicas of one test need the same. */
-  queuePrefix?: string;
+  /** Keeps parallel test files apart. Replicas of one game need the same. */
+  group?: string;
 }): Promise<{
   url: string;
   io: Server;
+  channelPrefix: string;
   cookieFor: (userId: string) => Promise<string>;
   close: () => Promise<void>;
   /** Like a crash: all connections drop at once and nothing is tidied up. */
@@ -30,11 +31,12 @@ export async function startInstance(opts: {
     JWT_ACCESS_SECRET: 'x'.repeat(32),
     TRUST_PROXY: '1',
   });
+  const group = opts.group ?? `test-${opts.instanceId}-${process.pid}`;
   const backend = createBackend({
     config,
     logger: pino({ level: 'silent' }),
     mongoReady: () => Promise.resolve(true),
-    queuePrefix: opts.queuePrefix ?? `test-${opts.instanceId}-${process.pid}`,
+    group,
   });
   const connections = new Set<Socket>();
   backend.server.on('connection', (socket: Socket) => {
@@ -47,14 +49,20 @@ export async function startInstance(opts: {
   return {
     url: `http://127.0.0.1:${port}`,
     io: backend.io,
+    channelPrefix: group,
     cookieFor: async (userId) => `access=${await signAccessToken(userId, config)}`,
     close: async () => {
       for (const { run } of backend.closeSteps) await run();
     },
     kill: async () => {
-      backend.redis.forEach((redis) => redis.disconnect());
       connections.forEach((socket) => socket.destroy());
-      await Promise.allSettled([backend.timers.close({ force: true }), backend.io.close()]);
+      backend.server.close();
+      await backend.timers.close({ force: true });
+      backend.redis.forEach((redis) => {
+        // Whatever is still being sent is lost, and nobody is left to hear about it.
+        redis.publish = () => Promise.resolve(0);
+        redis.disconnect();
+      });
     },
   };
 }

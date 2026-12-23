@@ -37,7 +37,7 @@ export type GameState = {
 };
 
 /** Who has an open connection, on any replica. */
-export type Online = { host: boolean; players: Set<string> };
+export type Online = { host: boolean; players: Pick<Set<string>, 'has'> };
 /** False: it had happened already, or no longer applies. */
 export type Outcome = { changed: boolean };
 

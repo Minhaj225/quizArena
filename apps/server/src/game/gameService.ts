@@ -17,6 +17,8 @@ import { throttleByKey } from './throttle.js';
 import type { Timers } from './timers.js';
 
 const UPDATE_EVERY_MS = 250;
+/** Shown while a replica does not answer, until the next lobby update knows better. */
+const ASSUMED_ONLINE: Online = { host: true, players: { has: () => true } };
 
 type Send<Events> = <E extends keyof Events & string>(
   id: string,
@@ -33,6 +35,7 @@ export type Broadcaster = {
   toPlayer: Send<PlayServerToClientEvents>;
   /** Stops sending the game to this player. */
   removePlayer: (gameId: string, playerId: string) => void;
+  /** Asks all replicas. Rejects after a moment when one of them does not answer. */
   online: (gameId: string) => Promise<Online>;
   hostOnline: (gameId: string) => Promise<boolean>;
 };
@@ -70,10 +73,15 @@ export function createGameService(deps: {
 }) {
   const { store, timers, out, logger } = deps;
 
-  /** For updates that nobody waits for. The next one repairs a failure. */
+  /** For updates that nobody waits for. */
   const inBackground = (what: string, task: (gameId: string) => Promise<void>) =>
     throttleByKey(UPDATE_EVERY_MS, (gameId) => {
-      task(gameId).catch((err: unknown) => logger.warn({ err, gameId }, `${what} failed`));
+      const attempt = (left: number): Promise<void> =>
+        task(gameId).catch((err: unknown) => {
+          logger.warn({ err, gameId }, `${what} failed`);
+          return left > 0 ? attempt(left - 1) : undefined;
+        });
+      void attempt(3);
     });
 
   const lobbyChanged = inBackground('lobby update', async (gameId) => {
@@ -96,7 +104,7 @@ export function createGameService(deps: {
    * then repairs what a crashed replica did not get to send. Clients ignore repeats.
    */
   async function announce(gameId: string): Promise<void> {
-    const snapshot = await store.hostSnapshot(gameId, { host: true, players: new Set() });
+    const snapshot = await store.hostSnapshot(gameId, ASSUMED_ONLINE);
     if (!snapshot) return;
     const { phase, qIndex, question, reveal, top, podium, serverNow } = snapshot;
     if (phase === 'QUESTION' && question) {
@@ -155,7 +163,11 @@ export function createGameService(deps: {
     /** Call after a player's socket has joined its rooms, so that no event falls in between. */
     async enter(gameId: string, playerId: string): Promise<PlayerSnapshot> {
       await ensureTimer(gameId);
-      const snapshot = await store.playerSnapshot(gameId, playerId, await out.hostOnline(gameId));
+      const snapshot = await store.playerSnapshot(
+        gameId,
+        playerId,
+        await out.hostOnline(gameId).catch(() => ASSUMED_ONLINE.host),
+      );
       if (!snapshot) throw new GameError(ErrorCode.NOT_FOUND);
       lobbyChanged(gameId);
       return snapshot;
@@ -171,7 +183,8 @@ export function createGameService(deps: {
     async attach(gameId: string, role: HostRole): Promise<HostSnapshot> {
       await ensureTimer(gameId);
       if (role === 'control') await announce(gameId);
-      const snapshot = await store.hostSnapshot(gameId, await out.online(gameId));
+      const online = await out.online(gameId).catch(() => ASSUMED_ONLINE);
+      const snapshot = await store.hostSnapshot(gameId, online);
       if (!snapshot) throw new GameError(ErrorCode.NOT_FOUND);
       lobbyChanged(gameId);
       return snapshot;

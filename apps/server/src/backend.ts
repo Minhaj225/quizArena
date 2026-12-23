@@ -22,17 +22,18 @@ export function createBackend(deps: {
   config: Config;
   logger: Logger;
   mongoReady: () => Promise<boolean>;
-  queuePrefix?: string;
+  /** Only replicas of the same group share games. Separates tests that share one Redis. */
+  group?: string;
 }) {
-  const { config, logger, mongoReady, queuePrefix } = deps;
+  const { config, logger, mongoReady, group } = deps;
   const pub = createRedis(config.redisUrl, config.redisPassword, logger);
   const sub = createRedis(config.redisUrl, config.redisPassword, logger);
 
-  const io = createIo({ config, pub, sub });
+  const io = createIo({ config, pub, sub, ...(group ? { channelPrefix: group } : {}) });
   const timers = createTimers({
     redis: pub,
     logger,
-    ...(queuePrefix ? { prefix: queuePrefix } : {}),
+    ...(group ? { prefix: group } : {}),
     onDue: (gameId, qIndex) => service.onDue(gameId, qIndex),
   });
   const service = createGameService({
