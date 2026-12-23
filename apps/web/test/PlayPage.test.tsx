@@ -229,6 +229,22 @@ describe('the result', () => {
     expect(screen.getByText('Right answer: Paris')).toBeTruthy();
   });
 
+  it('is read out, together with the next question', async () => {
+    const { receive } = await playing(playerSnapshot({ ...asking(), playerCount: 14 }));
+    // The same element all the time: a new one that arrives with its text is often not read.
+    const live = screen.getByTestId('game-announcement');
+    expect(live.getAttribute('role')).toBe('status');
+    receive('question:reveal', reveal(0));
+    receive('player:result', result());
+    expect(live.textContent).toBe('Correct, 900 points. Rank 2 of 14.');
+    receive('question:show', publicQuestion({ qIndex: 1 }));
+    expect(live.textContent).toBe('Question 2 of 3: Capital of France?');
+    receive('question:reveal', reveal(1));
+    receive('player:result', result({ qIndex: 1, correct: false, points: 0 }));
+    expect(live.textContent).toBe('No answer. Right answer: Paris. Rank 2 of 14.');
+    expect(live.isConnected).toBe(true);
+  });
+
   it('tells when the host is missing', async () => {
     const { receive } = await playing(playerSnapshot({ ...asking(), phase: 'REVEAL' }));
     expect(screen.queryByText('Waiting for the host…')).toBeNull();

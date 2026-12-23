@@ -1,4 +1,4 @@
-import type { HostSnapshot, LobbyPlayer } from '@quizarena/shared';
+import type { HostSnapshot, LobbyPlayer, PublicQuestion } from '@quizarena/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
@@ -15,6 +15,7 @@ import {
 import { HostGame } from '../game/HostGame';
 import { Leaderboard } from '../game/Leaderboard';
 import { Podium } from '../game/Podium';
+import { useCountdown } from '../game/useCountdown';
 import { useAppDispatch, useAppSelector } from '../store';
 
 export function HostPage() {
@@ -132,6 +133,12 @@ function Control({ snapshot }: { snapshot: HostSnapshot }) {
   );
 }
 
+function TimeLeft({ question }: { question: PublicQuestion }) {
+  const getReady = useCountdown(question.startsAt);
+  if (!getReady.done) return <p className="text-lg">Get ready</p>;
+  return <Countdown endsAt={question.endsAt} className="text-3xl" />;
+}
+
 function Running(props: {
   snapshot: HostSnapshot;
   online: boolean;
@@ -147,9 +154,7 @@ function Running(props: {
         <p className="flex-1 text-ink-soft">
           Question {qIndex + 1} of {total}
         </p>
-        {asking && question && (
-          <Countdown key={qIndex} endsAt={question.endsAt} className="text-3xl" />
-        )}
+        {asking && question && <TimeLeft key={qIndex} question={question} />}
       </div>
       <h2 className="text-2xl font-bold wrap-anywhere">{question?.text}</h2>
       <p className="text-lg tabular-nums">

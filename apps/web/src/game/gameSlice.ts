@@ -10,7 +10,7 @@ import {
   type RankedPlayer,
   type Reveal,
 } from '@quizarena/shared';
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, isAnyOf, type PayloadAction, type UnknownAction } from '@reduxjs/toolkit';
 
 export type GameNotice = 'KICKED' | 'REJOIN_FAILED' | 'NOT_FOUND';
 
@@ -23,6 +23,8 @@ export type GameState = {
   answerError: string | null;
   /** Server clock minus this device's clock, roughly. Used until time:sync has measured it. */
   offsetMs: number;
+  /** Events that arrived before the first snapshot. */
+  early: UnknownAction[];
 };
 
 const initialState: GameState = {
@@ -31,6 +33,7 @@ const initialState: GameState = {
   pendingAnswer: null,
   answerError: null,
   offsetMs: 0,
+  early: [],
 };
 
 export const isPlayer = (snapshot: PlayerSnapshot | HostSnapshot): snapshot is PlayerSnapshot =>
@@ -60,7 +63,11 @@ const gameSlice = createSlice({
           state.pendingAnswer = null;
           state.answerError = null;
         }
+        // A snapshot that was on its way while the answer was confirmed does not know about it.
+        const samePosition = current && !isNewer(next, current) && current.gameId === next.gameId;
+        const known = samePosition && isPlayer(current) ? current.me.answer : null;
         state.snapshot = next;
+        if (isPlayer(state.snapshot)) state.snapshot.me.answer ??= known;
         state.notice = null;
         state.offsetMs = next.serverNow - action.meta.receivedAt;
       },
@@ -129,7 +136,7 @@ const gameSlice = createSlice({
     },
     answerAccepted(state) {
       const { snapshot, pendingAnswer } = state;
-      if (snapshot && isPlayer(snapshot) && pendingAnswer) snapshot.me.answer = pendingAnswer;
+      if (snapshot && isPlayer(snapshot)) snapshot.me.answer ??= pendingAnswer;
       state.pendingAnswer = null;
     },
     answerRefused(state, action: PayloadAction<string>) {
@@ -145,4 +152,22 @@ const gameSlice = createSlice({
 });
 
 export const gameActions = gameSlice.actions;
-export const gameReducer = gameSlice.reducer;
+
+const isProgress = isAnyOf(
+  gameActions.questionShown,
+  gameActions.questionRevealed,
+  gameActions.leaderboardUpdated,
+  gameActions.resultReceived,
+  gameActions.gameEnded,
+);
+const MAX_EARLY = 20;
+
+/** Keeps what overtakes the first snapshot, and applies it afterwards. */
+export function gameReducer(state: GameState | undefined, action: UnknownAction): GameState {
+  if (state && !state.snapshot && isProgress(action)) {
+    return { ...state, early: [...state.early, action].slice(-MAX_EARLY) };
+  }
+  const next = gameSlice.reducer(state, action);
+  if (!next.snapshot || next.early.length === 0) return next;
+  return next.early.reduce(gameSlice.reducer, { ...next, early: [] });
+}

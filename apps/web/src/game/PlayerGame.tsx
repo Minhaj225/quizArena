@@ -22,6 +22,10 @@ export function PlayerGame({ snapshot }: { snapshot: PlayerSnapshot }) {
           {formatNumber(me.score)}
         </span>
       </header>
+      {/* Always here, because an element that appears together with its text is often not read. */}
+      <p role="status" data-testid="game-announcement" className="sr-only">
+        {announcement(snapshot)}
+      </p>
       {phase === 'LOBBY' && <Lobby snapshot={snapshot} />}
       {phase === 'QUESTION' &&
         question &&
@@ -34,6 +38,30 @@ export function PlayerGame({ snapshot }: { snapshot: PlayerSnapshot }) {
       {phase === 'ENDED' && <GameOver snapshot={snapshot} />}
     </main>
   );
+}
+
+const verdictOf = ({ result, answer }: PlayerSnapshot['me']) =>
+  result?.correct ? 'Correct' : answer ? 'Wrong' : 'No answer';
+
+const rightAnswer = ({ question, reveal }: PlayerSnapshot) =>
+  (question?.options ?? [])
+    .filter(({ id }) => reveal?.correctOptionIds.includes(id))
+    .map(({ text }) => text)
+    .join(', ');
+
+/** For screen readers: what has just changed on the screen. */
+function announcement(snapshot: PlayerSnapshot): string {
+  const { phase, me, question, playerCount } = snapshot;
+  const rank = `Rank ${me.rank} of ${playerCount}.`;
+  if (phase === 'QUESTION' && question && me.canAnswer) {
+    return `Question ${question.qIndex + 1} of ${question.total}: ${question.text}`;
+  }
+  if (phase === 'REVEAL' && me.result) {
+    const { correct, points } = me.result;
+    if (correct) return `Correct, ${formatNumber(points)} points. ${rank}`;
+    return `${verdictOf(me)}. Right answer: ${rightAnswer(snapshot)}. ${rank}`;
+  }
+  return phase === 'ENDED' ? `The game is over. ${rank}` : '';
 }
 
 function Message({ title, children }: { title: string; children?: ReactNode }) {
@@ -114,7 +142,7 @@ function Question(props: {
 }
 
 function Result({ snapshot }: { snapshot: PlayerSnapshot }) {
-  const { me, question, reveal, hostConnected, playerCount } = snapshot;
+  const { me, hostConnected, playerCount } = snapshot;
   const { result } = me;
   const correct = result?.correct;
 
@@ -135,7 +163,7 @@ function Result({ snapshot }: { snapshot: PlayerSnapshot }) {
       </>
     );
   }
-  const right = question?.options.filter(({ id }) => reveal?.correctOptionIds.includes(id));
+  const right = rightAnswer(snapshot);
   return (
     <>
       <div
@@ -143,18 +171,11 @@ function Result({ snapshot }: { snapshot: PlayerSnapshot }) {
           correct ? 'bg-answer-2' : 'bg-ink'
         }`}
       >
-        <h1 className="text-4xl font-extrabold">
-          {correct ? 'Correct' : me.answer ? 'Wrong' : 'No answer'}
-        </h1>
+        <h1 className="text-4xl font-extrabold">{verdictOf(me)}</h1>
         {correct ? (
           <p className="text-7xl font-extrabold tabular-nums">+{formatNumber(result.points)}</p>
         ) : (
-          right &&
-          right.length > 0 && (
-            <p className="text-xl wrap-anywhere">
-              {`Right answer: ${right.map(({ text }) => text).join(', ')}`}
-            </p>
-          )
+          right && <p className="text-xl wrap-anywhere">{`Right answer: ${right}`}</p>
         )}
         {result.streak > 1 && <p className="text-xl">{result.streak} in a row</p>}
         <p className="text-xl">

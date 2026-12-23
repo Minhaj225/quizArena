@@ -42,6 +42,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe('joining', () => {
@@ -94,6 +95,46 @@ describe('joining', () => {
     await wait(0);
     expect(t.play.payloads('player:rejoin')).toHaveLength(1);
     broken.mockRestore();
+  });
+});
+
+describe('joining on a bad connection', () => {
+  const idsSent = (t: ReturnType<typeof setup>) =>
+    t.play.payloads('player:join').map((p) => (p as { clientMsgId: string }).clientMsgId);
+
+  it('is still the same attempt when Join is pressed again later, or after a reload', async () => {
+    const t = setup({ 'player:join': () => 'lost' });
+    void t.dispatch(joinGame({ code: CODE, nickname: 'Ana' }));
+    await wait(16_000);
+    void t.dispatch(joinGame({ code: CODE, nickname: 'Ana' }));
+    await wait(0);
+    const reloaded = setup();
+    void reloaded.dispatch(joinGame({ code: CODE, nickname: 'Ana' }));
+    await wait(0);
+    expect(new Set([...idsSent(t), ...idsSent(reloaded)]).size).toBe(1);
+  });
+
+  it('is a new attempt after an answer from the server, or with another name', async () => {
+    const t = setup({ 'player:join': () => refuse('NICKNAME_TAKEN') });
+    for (const nickname of ['Ana', 'Ana', 'Bob']) {
+      void t.dispatch(joinGame({ code: CODE, nickname }));
+      await wait(0);
+    }
+    expect(new Set(idsSent(t)).size).toBe(3);
+  });
+
+  it('is dropped when the player goes to another game', async () => {
+    const t = setup();
+    t.play.autoOpen = false;
+    const first = t.dispatch(joinGame({ code: '111111', nickname: 'Ana' }));
+    await wait(1000);
+    t.dispatch(leaveGame());
+    void t.dispatch(joinGame({ code: '222222', nickname: 'Ana' }));
+    t.play.open();
+    await wait(6000);
+    expect(await first).toMatchObject({ ok: false });
+    expect(t.play.payloads('player:join')).toMatchObject([{ code: '222222' }]);
+    expect(loadSeat('111111')).toBeNull();
   });
 });
 
@@ -161,6 +202,31 @@ describe('reconnecting', () => {
     t.play.replies = welcome;
     await wait(2000);
     expect(t.game().snapshot?.phase).toBe('QUESTION');
+  });
+
+  it('does not hammer a server that answers with errors', async () => {
+    const t = await joined({ 'player:rejoin': () => refuse('INTERNAL') });
+    t.play.drop();
+    t.play.open();
+    await wait(10_000);
+    const tries = t.play.payloads('player:rejoin').length;
+    expect(tries).toBeGreaterThan(2);
+    expect(tries).toBeLessThan(12);
+    t.play.replies = welcome;
+    await wait(15_000);
+    expect(t.game().snapshot?.phase).toBe('QUESTION');
+  });
+
+  it('shows the answer that counted when another tab or an earlier try was first', async () => {
+    const t = await joined({
+      'answer:submit': () => ok({ accepted: true, duplicate: true }),
+      'player:rejoin': () => ok({ snapshot: playerSnapshot(asking(), { answer: ['a'] }) }),
+    });
+    t.play.emit('question:show', asking().question);
+    void t.dispatch(submitAnswer(['b']));
+    await wait(0);
+    expect((t.game().snapshot as PlayerSnapshot).me.answer).toEqual(['a']);
+    expect(t.game().pendingAnswer).toBeNull();
   });
 
   it('stops after being kicked', async () => {
@@ -273,6 +339,22 @@ describe('the host', () => {
         'GET /api/auth/me',
       ]);
       expect(t.game().snapshot).not.toBeNull();
+    });
+
+    it('gets it renewed also after leaving during an earlier renewal', async () => {
+      const handlers: Handlers = { 'GET /api/auth/me': () => new Promise(() => {}) };
+      const calls = stubFetch(handlers);
+      const t = setup();
+      t.host.autoOpen = false;
+      attach(t);
+      t.host.refuseConnection('UNAUTHORIZED');
+      await wait(10);
+      t.dispatch(leaveGame());
+      attach(t);
+      t.host.refuseConnection('UNAUTHORIZED');
+      await wait(10);
+      expect(calls.length).toBeGreaterThan(0);
+      expect(t.store.getState().connection.status).toBe('reconnecting');
     });
 
     it('is not asked for ever when the socket stays refused', async () => {

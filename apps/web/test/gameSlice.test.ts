@@ -85,6 +85,28 @@ describe('gameSlice', () => {
     expect(state.snapshot.me.answer).toEqual(['b']);
   });
 
+  it('does not forget a confirmed answer because of a slightly older snapshot', () => {
+    const state = player(
+      show(0),
+      actions.answerSent(['a']),
+      actions.answerAccepted(),
+      actions.snapshotReceived(playerSnapshot(asking())),
+    );
+    expect(state.snapshot.me.answer).toEqual(['a']);
+  });
+
+  it('catches up on events that overtook the first snapshot', () => {
+    const state = run(
+      show(0),
+      actions.questionRevealed(reveal(0)),
+      actions.resultReceived(result()),
+      actions.snapshotReceived(playerSnapshot()),
+    );
+    expect(state.snapshot).toMatchObject({ phase: 'REVEAL', me: { score: 900 } });
+    const later = [show(0), actions.reset(), actions.snapshotReceived(playerSnapshot())];
+    expect(run(...later).snapshot?.phase).toBe('LOBBY');
+  });
+
   it('takes any snapshot of another game', () => {
     const other = playerSnapshot({ gameId: 'b'.repeat(24) });
     expect(player(show(2), actions.snapshotReceived(other)).snapshot.phase).toBe('LOBBY');

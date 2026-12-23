@@ -203,6 +203,17 @@ describe('a question', () => {
     expect(host.payloads('question:close')).toEqual([{ gameId: GAME, qIndex: 1 }]);
   });
 
+  it('does not count down before the players can answer', async () => {
+    const { receive } = await controlling(hostSnapshot());
+    receive(
+      'question:show',
+      publicQuestion({ startsAt: Date.now() + 700, endsAt: Date.now() + 5700 }),
+    );
+    expect(await screen.findByText('Get ready')).toBeTruthy();
+    expect(screen.queryByRole('timer')).toBeNull();
+    expect((await screen.findByRole('timer')).textContent).toBe('5');
+  });
+
   it('names the same question on a double click on Next', async () => {
     const { host } = await controlling(
       hostSnapshot({ ...asking(), phase: 'REVEAL', reveal: reveal(0) }),

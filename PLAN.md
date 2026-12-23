@@ -206,7 +206,7 @@ Every transition is a **Lua script with a compare-and-set** on `(phase, qIndex)`
 
 **Host disconnects mid-game:** the game keeps its state; the current question still closes on its timer and the game waits in REVEAL until the host reattaches (any replica, cookie auth) and clicks Next. Players see "Waiting for the host…". A game nobody resumes simply expires with its Redis TTL (6 h) and is not saved — only games that reach ENDED are persisted.
 
-**Limits:** max **600 players** per game (`ROOM_FULL` beyond; leaves headroom over the 500-player test), max **50 questions** per quiz, time limit 5–120 s, nickname 2–20 chars. Room codes are 6 random digits, regenerated on collision (`SET room:{code} NX`).
+**Limits:** max **600 players** per game (`ROOM_FULL` beyond; leaves headroom over the 500-player test), max **50 questions** per quiz, time limit 5–120 s, nickname 2–20 chars. One host can create 30 games per hour, because every game keeps a copy of its quiz in Redis. Room codes are 6 random digits, regenerated on collision (`SET room:{code} NX`).
 
 **Replica restart mid-game:** all state is in Redis, timers are BullMQ jobs, Socket.io clients auto-reconnect (Caddy routes them to the healthy replica), and players send `player:rejoin` with their token. The host's control view reconnects with its cookie and calls `host:attach` to get a fresh snapshot. Nothing is in a single replica's memory except open socket handles.
 

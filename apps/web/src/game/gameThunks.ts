@@ -3,7 +3,7 @@ import type { ThunkAction, UnknownAction } from '@reduxjs/toolkit';
 import type { Sockets } from '../socket/sockets';
 import { connectionActions } from '../store/connectionSlice';
 import { gameActions, type GameState } from './gameSlice';
-import { clearSeat, loadSeat, saveSeat, type Seat } from './seatStore';
+import { clearSeat, endJoinAttempt, joinAttempt, loadSeat, saveSeat, type Seat } from './seatStore';
 
 type Thunk<R> = ThunkAction<R, { game: GameState }, Sockets, UnknownAction>;
 export type Outcome = Ack<Record<never, never>>;
@@ -38,11 +38,12 @@ export const joinGame =
     sockets.setSession(null);
     dispatch(gameActions.reset());
     dispatch(connectionActions.connectRequested('play'));
-    // The same id in every repetition, so that a lost reply does not leave a second player behind.
-    const clientMsgId = crypto.randomUUID();
+    const clientMsgId = joinAttempt(code, nickname);
     const ack = (await sockets.request('player:join', { code, nickname, clientMsgId })) as Ack<
       Seat & { snapshot: PlayerSnapshot }
     >;
+    // INTERNAL says nothing about whether the join went through.
+    if (ack.ok || ack.code !== 'INTERNAL') endJoinAttempt();
     if (!ack.ok) return ack;
     const { snapshot, gameId, playerId, rejoinToken } = ack.data;
     const seat = { gameId, playerId, rejoinToken };
@@ -71,7 +72,14 @@ export const submitAnswer =
     const { gameId, qIndex } = snapshot;
     dispatch(gameActions.answerSent(optionIds));
     const clientMsgId = crypto.randomUUID();
-    const ack = await sockets.request('answer:submit', { gameId, qIndex, optionIds, clientMsgId });
+    const ack = (await sockets.request('answer:submit', {
+      gameId,
+      qIndex,
+      optionIds,
+      clientMsgId,
+    })) as Ack<{ duplicate?: true }>;
+    // An earlier answer counted, and perhaps not this one. The snapshot tells which.
+    if (ack.ok && ack.data.duplicate) await sockets.refresh();
     // The reply may come so late that it is about an earlier question.
     if (getState().game.snapshot?.qIndex !== qIndex) return;
     dispatch(ack.ok ? gameActions.answerAccepted() : gameActions.answerRefused(ack.message));

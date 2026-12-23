@@ -11,6 +11,8 @@ const RESTORE_TRIES = 3;
 const REQUEST_TIMEOUT_MS = 5000;
 const REQUEST_TRIES = 3;
 const LOGIN_RETRY_MS = 2000;
+const RETRY_MS = 500;
+const MAX_RETRY_MS = 15_000;
 
 /** One attempt; rejects when no ack arrives in time. */
 export type Send = (event: string, payload: object) => Promise<Ack<unknown>>;
@@ -27,6 +29,8 @@ export type Sockets = {
   setSession: (session: Session | null) => void;
   /** Sends once the connection is ready, and repeats the same payload when the ack is lost. */
   request: (event: string, payload: object) => Promise<Ack<unknown>>;
+  /** Asks for the current state, as after a reconnect. */
+  refresh: () => Promise<void>;
 };
 
 const EVENTS = {
@@ -57,7 +61,11 @@ export function createSockets(
   /** Goes up with every connect and disconnect, so that work for an old connection stops. */
   let connection = 0;
   let ready = false;
-  let waiting: (() => void)[] = [];
+  /** Goes up when the page leaves a game, so that its requests do not end up in the next one. */
+  let visit = 0;
+  let waiting: { resolve: () => void; reject: (reason: Error) => void }[] = [];
+  /** Failed attempts to restore the session since the last success. */
+  let failures = 0;
   let mayRenewLogin = true;
 
   // socket.io types a timeout emit as `any` for server acks without an error argument.
@@ -94,7 +102,7 @@ export function createSockets(
 
   function markReady(): void {
     ready = true;
-    waiting.splice(0).forEach((resolve) => resolve());
+    waiting.splice(0).forEach(({ resolve }) => resolve());
   }
 
   function replaceConnection(current: GameSocket): void {
@@ -107,13 +115,21 @@ export function createSockets(
     const forConnection = connection;
     const stale = () => forConnection !== connection || current !== socket;
     for (let i = 0; i < tries; i += 1) {
+      const startedAt = Date.now();
       try {
         await session?.restore((event, payload) =>
           send(current, RESTORE_TIMEOUT_MS, event, payload),
         );
-        if (!stale()) markReady();
+        if (stale()) return;
+        failures = 0;
+        markReady();
         return;
       } catch {
+        // A server in trouble must not be asked again at once, nor by a whole classroom together.
+        const pause = Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** failures) * (0.5 + Math.random() / 2);
+        failures += 1;
+        const left = pause - (Date.now() - startedAt);
+        if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
         if (stale()) return;
       }
     }
@@ -140,6 +156,8 @@ export function createSockets(
 
   function open(ns: Namespace): GameSocket {
     const created = create(ns, opts.url);
+    mayRenewLogin = true;
+    failures = 0;
     created.on('connect', () => {
       stop();
       mayRenewLogin = true;
@@ -170,6 +188,8 @@ export function createSockets(
 
   function close(): void {
     const old = socket;
+    visit += 1;
+    waiting.splice(0).forEach(({ reject }) => reject(new Error('left')));
     socket = undefined;
     namespace = undefined;
     old?.disconnect();
@@ -188,15 +208,21 @@ export function createSockets(
   function whenReady(ms: number): Promise<void> {
     if (ready) return Promise.resolve();
     return new Promise((resolve, reject) => {
+      const waiter = {
+        resolve: () => {
+          clearTimeout(giveUp);
+          resolve();
+        },
+        reject: (reason: Error) => {
+          clearTimeout(giveUp);
+          reject(reason);
+        },
+      };
       const giveUp = setTimeout(() => {
-        waiting = waiting.filter((waiter) => waiter !== proceed);
+        waiting = waiting.filter((other) => other !== waiter);
         reject(new Error('not connected'));
       }, ms);
-      const proceed = () => {
-        clearTimeout(giveUp);
-        resolve();
-      };
-      waiting.push(proceed);
+      waiting.push(waiter);
     });
   }
 
@@ -206,18 +232,23 @@ export function createSockets(
     },
 
     async request(event, payload) {
-      const forNamespace = namespace;
-      for (let i = 0; i < REQUEST_TRIES && namespace === forNamespace; i += 1) {
+      const forVisit = visit;
+      for (let i = 0; i < REQUEST_TRIES && visit === forVisit; i += 1) {
         try {
           await whenReady(REQUEST_TIMEOUT_MS);
-          if (!socket || namespace !== forNamespace) break;
-          return await send(socket, REQUEST_TIMEOUT_MS, event, payload);
+          if (!socket || visit !== forVisit) break;
+          const ack = await send(socket, REQUEST_TIMEOUT_MS, event, payload);
+          if (visit === forVisit) return ack;
         } catch {
           // No connection, or the ack was lost. The server recognises a repeated request.
         }
       }
       const message = "Can't reach the server. Check your connection.";
       return { ok: false, code: ErrorCode.INTERNAL, message };
+    },
+
+    async refresh() {
+      if (socket?.connected) await restore(socket, 1);
     },
 
     middleware: (api) => {
