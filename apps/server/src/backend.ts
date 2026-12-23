@@ -1,0 +1,76 @@
+import http from 'node:http';
+import type { Redis } from 'ioredis';
+import type { Config } from './config.js';
+import { createGameService } from './game/gameService.js';
+import { createGameStore } from './game/gameStore.js';
+import { createTimers } from './game/timers.js';
+import { createApi } from './http/api.js';
+import { createApp } from './http/app.js';
+import { createRedis } from './infra/redis.js';
+import type { Logger } from './logger.js';
+import { createBroadcaster } from './socket/broadcaster.js';
+import { createIo, registerNamespaces } from './socket/server.js';
+
+/** QUIT waits for a reply, which never comes while disconnected. */
+async function closeRedis(redis: Redis): Promise<void> {
+  if (redis.status === 'ready') await redis.quit();
+  else redis.disconnect();
+}
+
+/** One replica: HTTP, sockets and timers on the same port and Redis. Does not listen yet. */
+export function createBackend(deps: {
+  config: Config;
+  logger: Logger;
+  mongoReady: () => Promise<boolean>;
+  queuePrefix?: string;
+}) {
+  const { config, logger, mongoReady, queuePrefix } = deps;
+  const pub = createRedis(config.redisUrl, config.redisPassword, logger);
+  const sub = createRedis(config.redisUrl, config.redisPassword, logger);
+
+  const io = createIo({ config, pub, sub });
+  const timers = createTimers({
+    redis: pub,
+    logger,
+    ...(queuePrefix ? { prefix: queuePrefix } : {}),
+    onDue: (gameId, qIndex) => service.onDue(gameId, qIndex),
+  });
+  const service = createGameService({
+    store: createGameStore(pub),
+    timers,
+    out: createBroadcaster(io),
+    logger,
+  });
+  registerNamespaces(io, { config, logger, redis: pub, service });
+
+  const app = createApp({
+    config,
+    logger,
+    readiness: { redis: () => pub.ping().then((r) => r === 'PONG'), mongo: mongoReady },
+    api: createApi({ config, redis: pub }),
+  });
+  const server = http.createServer(app);
+  // After the app: socket.io takes its own requests away from the handlers that exist by then.
+  io.attach(server);
+
+  return {
+    server,
+    io,
+    timers,
+    redis: [pub, sub],
+    /** In this order: a timer job that is running still needs sockets and Redis. */
+    closeSteps: [
+      {
+        name: 'http-stop-accepting',
+        // Not awaited: open WebSockets keep the server "draining" until socket.io closes them.
+        run: () => {
+          server.close();
+          return Promise.resolve();
+        },
+      },
+      { name: 'timers', run: () => timers.close() },
+      { name: 'socket.io', run: () => io.close() },
+      { name: 'redis', run: () => Promise.all([closeRedis(pub), closeRedis(sub)]).then(() => {}) },
+    ],
+  };
+}

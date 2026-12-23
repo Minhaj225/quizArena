@@ -9,8 +9,8 @@ export type Timers = {
   /** Closes the question after `delayMs`. Does nothing when a timer for it exists. */
   schedule: (gameId: string, qIndex: number, delayMs: number) => Promise<void>;
   closeNow: (gameId: string, qIndex: number) => Promise<void>;
-  /** Finishes a job that is running and takes no new ones. */
-  close: () => Promise<void>;
+  /** Takes no new jobs and, unless forced, finishes the running one. */
+  close: (opts?: { force?: boolean }) => Promise<void>;
 };
 
 /**
@@ -70,8 +70,8 @@ export function createTimers(deps: {
         logger.debug({ err, gameId, qIndex }, 'timer was not promoted');
       }
     },
-    async close() {
-      await worker.close();
+    async close({ force = false } = {}) {
+      await worker.close(force);
       await queue.close();
     },
   };

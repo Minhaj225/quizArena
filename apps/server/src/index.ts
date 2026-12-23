@@ -1,14 +1,9 @@
-import http from 'node:http';
-import type { Redis } from 'ioredis';
 import mongoose from 'mongoose';
+import { createBackend } from './backend.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
-import { createApi } from './http/api.js';
-import { createApp } from './http/app.js';
 import { connectMongo, mongoReady } from './infra/mongo.js';
-import { createRedis } from './infra/redis.js';
 import { createLogger } from './logger.js';
 import { createShutdown } from './shutdown.js';
-import { createSocketServer } from './socket/server.js';
 
 const MONGO_RETRY_MS = 5000;
 
@@ -24,18 +19,9 @@ function readConfig(): Config {
 
 const config = readConfig();
 const logger = createLogger(config);
-const pub = createRedis(config.redisUrl, config.redisPassword, logger);
-const sub = createRedis(config.redisUrl, config.redisPassword, logger);
 process.on('unhandledRejection', (err) => logger.error({ err }, 'unhandled rejection'));
 
-const app = createApp({
-  config,
-  logger,
-  readiness: { redis: () => pub.ping().then((r) => r === 'PONG'), mongo: mongoReady },
-  api: createApi({ config, redis: pub }),
-});
-const server = http.createServer(app);
-const io = createSocketServer(server, { config, logger, pub, sub });
+const { server, closeSteps } = createBackend({ config, logger, mongoReady });
 
 // Not fatal and not awaited: /ready reports the state. The driver reconnects by itself once it has
 // connected, but a failed first attempt has to be retried here.
@@ -49,29 +35,20 @@ function connectMongoWithRetry(): void {
 }
 connectMongoWithRetry();
 
-/** QUIT waits for a reply, which never comes while disconnected. */
-async function closeRedis(redis: Redis): Promise<void> {
-  if (redis.status === 'ready') await redis.quit();
-  else redis.disconnect();
-}
-
 const shutdown = createShutdown({
   logger,
   hardTimeoutMs: 15_000,
   exit: (code) => process.exit(code),
   steps: [
     {
-      name: 'http-stop-accepting',
-      // Not awaited: open WebSockets keep the server "draining" until socket.io closes them.
+      name: 'stop-mongo-retry',
       run: () => {
         shuttingDown = true;
         clearTimeout(mongoRetry);
-        server.close();
         return Promise.resolve();
       },
     },
-    { name: 'socket.io', run: () => io.close() },
-    { name: 'redis', run: () => Promise.all([closeRedis(pub), closeRedis(sub)]).then(() => {}) },
+    ...closeSteps,
     { name: 'mongo', run: () => mongoose.disconnect() },
   ],
 });
