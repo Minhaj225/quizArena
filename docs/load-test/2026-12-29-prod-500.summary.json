@@ -1,0 +1,55 @@
+{
+  "gameId": "6b33e5f253d6664d61bd3c29",
+  "target": "https://quizarena-api.minhajps.dev",
+  "startedAt": "2026-12-29T16:55:13.315Z",
+  "players": {
+    "requested": 500,
+    "joined": 500,
+    "finished": 500,
+    "disconnects": 0
+  },
+  "ackMs": {
+    "n": 5000,
+    "p50": 43.48795300000347,
+    "p95": 120.48449099998106,
+    "p99": 189.478689999989,
+    "max": 664.8528150000202
+  },
+  "fanOutMs": {
+    "n": 5000,
+    "p50": 99.5,
+    "p95": 253.5,
+    "p99": 294.5,
+    "max": 332
+  },
+  "skewMs": {
+    "perQuestion": [
+      25,
+      20,
+      27,
+      27,
+      140,
+      39,
+      35,
+      28,
+      21,
+      62
+    ],
+    "median": 27,
+    "max": 140
+  },
+  "timerLateMs": {
+    "median": 73,
+    "max": 98
+  },
+  "answers": {
+    "OK": 5000
+  },
+  "interruptedAnswers": 0,
+  "latecomer": {
+    "WINDOW_CLOSED": 10
+  },
+  "loaderLagP99Ms": 1.5916789999999992,
+  "problems": [],
+  "notes": []
+}
