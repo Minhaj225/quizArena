@@ -1,0 +1,23 @@
+{
+  "name": "loadtest",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "game:500": "tsx run.ts --players 500",
+    "game:100": "tsx run.ts --players 100",
+    "game": "tsx run.ts",
+    "verify": "tsx verify.ts",
+    "stats": "tsx stats.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@quizarena/shared": "workspace:*",
+    "socket.io-client": "~4.8.4",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
