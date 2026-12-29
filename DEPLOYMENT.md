@@ -18,7 +18,7 @@
 - 🌐 **Browser** — something to paste into a browser's developer console.
 - 🟧 **AWS CloudShell** — run in CloudShell in the AWS console. A new account may show *"account verification is in progress"* for up to two days: wait, then **Actions → Delete** the environment and open it again.
 
-Both terminals are bash and look alike. **Check your prompt before pasting.**
+The two terminals look alike. **Check your prompt before pasting.** The server runs bash, Fedora bash or zsh; the 🖥️ blocks work in both.
 
 On the server, `docker compose`, `./deploy.sh` and `.env` only work in the folder of the stack. A new SSH session starts in your home folder, so run `cd /opt/quizarena` first. The blocks that need it start with that line.
 
@@ -1152,13 +1152,18 @@ ulimit -n 8192                                   # every virtual player is a soc
 export TARGET=https://api.example.com            # the API
 export ORIGIN=https://app.example.com            # the site: the API accepts writes only from there
 export HOST_EMAIL=<host account>
-read -rsp 'Password: ' HOST_PASSWORD; export HOST_PASSWORD; echo
-read -rsp 'Bypass token: ' BYPASS_TOKEN; export BYPASS_TOKEN; echo
-pnpm run game:500                                # 1 scripted host + 500 players, 10 questions
+printf 'Password: '; read -rs HOST_PASSWORD; export HOST_PASSWORD; echo
+printf 'Bypass token: '; read -rs BYPASS_TOKEN; export BYPASS_TOKEN; echo
 ```
-In a second terminal, before you start the game: CPU and memory of the containers. 🖥️ **My laptop (Fedora)**, in `loadtest/`:
+Paste the two `printf` lines one at a time: each waits for your input and shows nothing while you type or paste.
+
+In a **second terminal**, 🖥️ **My laptop (Fedora)**, in `loadtest/`, start measuring CPU and memory of the containers:
 ```bash
-pnpm run stats -- --ssh quizarena                # Ctrl+C after the game prints the peaks
+pnpm run stats -- --ssh quizarena                # Ctrl+C after the game shows and saves the peaks
+```
+Then, in the first terminal:
+```bash
+pnpm run game:500                                # 1 scripted host + 500 players, 10 questions
 ```
 
 When the game is over, check it against what the server stored (within an hour, then Redis forgets the game):
@@ -1166,15 +1171,15 @@ When the game is over, check it against what the server stored (within an hour, 
 pnpm run verify -- --game <gameId> --ssh quizarena      # last line starts with PASSED
 ```
 
-The run prints answer-ack p50/p95/p99, reveal fan-out p95, broadcast skew, refused answers and disconnects, and writes `loadtest/results/<date>T<time>-prod-500.{summary,recording,artillery}.json`. Lines starting with `PROBLEM` mean that the numbers must not be used as they are. `Ctrl+C` ends the game on the server too.
+The run prints answer-ack p50/p95/p99, reveal fan-out p95, broadcast skew, refused answers and disconnects, and writes `loadtest/results/<date>T<time>-prod-500.{summary,recording,artillery}.json`. `No problems.` at the end is a clean run. Lines starting with `PROBLEM` mean that the numbers must not be used. A `NOTE` says how many answers are missing from the numbers because connections dropped: mention it next to them, or run again when your connection is better. `Ctrl+C` ends the game on the server too.
 
 ### 11.3 Replica-restart test
 
-Same terminal and variables:
+Same terminal and variables, and `pnpm run stats` again in the second one if you want the peaks:
 ```bash
 pnpm run game:100
 ```
-When it prints "question 3 shown", count to five, so that the restart hits the answers and not the "Get ready". Then, in the second terminal 🖥️ **My laptop (Fedora)**:
+When it prints "question 3 shown", count to five, so that the restart hits the answers and not the "Get ready". Then, in another terminal 🖥️ **My laptop (Fedora)**:
 ```bash
 ssh quizarena 'cd /opt/quizarena && docker compose restart server-1'
 ```
@@ -1187,14 +1192,18 @@ Then `pnpm run verify -- --game <gameId> --ssh quizarena` checks: the game finis
 cd /opt/quizarena
 sed -i 's|^RATE_LIMIT_BYPASS_TOKEN=.*|RATE_LIMIT_BYPASS_TOKEN=|' .env
 docker compose up -d server-1 server-2
-docker compose logs --since 2m server-1 server-2 | grep -c RATE_LIMIT_BYPASS_TOKEN     # must print 0
+docker compose exec -T server-1 printenv RATE_LIMIT_BYPASS_TOKEN     # must print an empty line
+docker compose exec -T server-2 printenv RATE_LIMIT_BYPASS_TOKEN     # must print an empty line
 ```
 🖥️ **My laptop (Fedora)**, in `loadtest/`: keep the raw files, and forget the password:
 ```bash
+ls results/*prod*                                # every file starts with its date and time (UTC)
 cp results/<date>T<time>-prod-500.{summary,artillery}.json ../docs/load-test/
+cp results/<date>T<time>-prod-100.{summary,artillery}.json ../docs/load-test/
+cp results/<date>T<time>-prod.stats.txt ../docs/load-test/
 unset HOST_PASSWORD BYPASS_TOKEN
 ```
-Then fill in the production column of "Measured results" in `README.md`: the values from the summary, the date, your connection (city, Wi-Fi or cable), peak CPU and memory from `stats`, CPU credit balance before and after. The setup is already there: **t4g.small (2 vCPU Graviton2, 2 GB), 2 replicas, Redis on the same box**. If 500 didn't hold, try `pnpm run game --players 300`, write the highest level that did and what saturated (CPU? event loop? memory?). **Never round up or estimate a number you didn't measure.**
+Then fill in the production columns of "Measured results" in `README.md`, both tables: the values from the summary, the date, your connection (city, Wi-Fi or cable), peak CPU and memory from `stats`, CPU credit balance before and after. The setup is already there: **t4g.small (2 vCPU Graviton2, 2 GB), 2 replicas, Redis on the same box**. If 500 didn't hold, try `pnpm run game --players 300`, write the highest level that did and what saturated (CPU? event loop? memory?). **Never round up or estimate a number you didn't measure.**
 
 ---
 

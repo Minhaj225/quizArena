@@ -45,9 +45,11 @@
   "answers": {
     "OK": 1000
   },
+  "interruptedAnswers": 11,
   "latecomer": {
     "WINDOW_CLOSED": 10
   },
   "loaderLagP99Ms": 1.2066549999999996,
-  "problems": []
+  "problems": [],
+  "notes": []
 }

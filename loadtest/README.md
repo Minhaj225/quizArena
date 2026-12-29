@@ -72,11 +72,13 @@ over ssh: add `--ssh quizarena`, the name of the host in `~/.ssh/config`.
 - `.recording.json`: what every player saw. `verify` reads it.
 - `.artillery.json`, `.artillery.log`: from Artillery.
 
-Runs that are quoted in the main README are kept in [`docs/load-test/`](../docs/load-test/).
+`pnpm run stats` writes `<date>T<time>-<local|prod>.stats.txt`. Runs that are quoted in the main README are kept in [`docs/load-test/`](../docs/load-test/).
 
 Exit code 1 means that the numbers must not be used: a player did not get in or did not reach the
 end, a question or an answer was lost, or a late answer was accepted. The lines starting with
-`PROBLEM` say which.
+`PROBLEM` say which. That is about players whose connection held. Players who lost it can miss
+questions, which is nobody's fault but leaves gaps in the numbers: lines starting with `NOTE` say how
+many answers and leaderboards are missing.
 
 ## Good to know
 

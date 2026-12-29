@@ -1,0 +1,6 @@
+Peak CPU (100% = one core) and memory:
+quizarena-loadtest-caddy-1       64.3%      96.0 MiB (385 samples)
+quizarena-loadtest-mongo-1       73.7%      297.7 MiB (385 samples)
+quizarena-loadtest-redis-1       11.5%      11.4 MiB (385 samples)
+quizarena-loadtest-server-1-1    34.3%      143.4 MiB (385 samples)
+quizarena-loadtest-server-2-1    39.4%      116.3 MiB (385 samples)

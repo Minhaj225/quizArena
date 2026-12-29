@@ -110,23 +110,28 @@ servers and databases shared one laptop, so there was no network in between.
 | CPU credits    | –                                                                       | ⟨fill in: before / after⟩                     |
 
 Raw data: [summary](docs/load-test/2026-12-29-local-500.summary.json),
-[Artillery report](docs/load-test/2026-12-29-local-500.artillery.json).
+[Artillery report](docs/load-test/2026-12-29-local-500.artillery.json),
+[CPU and memory](docs/load-test/2026-12-29-local-500.stats.txt).
 
 ### A replica restarts in the middle of a question
 
 100 players, 10 questions. `server-1` was restarted while question 3 was being answered. Afterwards a
 script compared every stored answer and score with what the phones had seen.
 
-|                                                                     | Local                          | Production |
-| ------------------------------------------------------------------- | ------------------------------ | ---------- |
-| Players who reached the end                                         | 100 of 100                     | ⟨fill in⟩  |
-| Connections lost and restored                                       | 50, with 11 answers on the way | ⟨fill in⟩  |
-| Accepted answers that are missing                                   | 0 of 1,000                     | ⟨fill in⟩  |
-| Scores that differ between phone, stored answers, Redis and MongoDB | 0                              | ⟨fill in⟩  |
-| Answers stored after the end of their question                      | 0                              | ⟨fill in⟩  |
+|                                                                     | Local                               | Production |
+| ------------------------------------------------------------------- | ----------------------------------- | ---------- |
+| Players who reached the end                                         | 100 of 100                          | ⟨fill in⟩  |
+| Connections lost and restored                                       | 50, with 11 answers on the way      | ⟨fill in⟩  |
+| Answer ack p50 / p95 / p99 / maximum, waiting included              | 1.377 / 2.203 / 51.988 / 861.412 ms | ⟨fill in⟩  |
+| Accepted answers that are missing                                   | 0 of 1,000                          | ⟨fill in⟩  |
+| Scores that differ between phone, stored answers, Redis and MongoDB | 0                                   | ⟨fill in⟩  |
+| Answers stored after the end of their question                      | 0                                   | ⟨fill in⟩  |
 
 Raw data: [summary](docs/load-test/2026-12-29-local-100-restart.summary.json),
-[Artillery report](docs/load-test/2026-12-29-local-100-restart.artillery.json).
+[Artillery report](docs/load-test/2026-12-29-local-100-restart.artillery.json),
+[CPU and memory](docs/load-test/2026-12-29-local-100-restart.stats.txt).
+
+The restart is visible in the slowest answers: those 11 waited for a new connection.
 
 ### Test coverage and use
 
