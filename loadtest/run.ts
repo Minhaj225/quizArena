@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { runGame } from './src/host.js';
@@ -33,6 +33,7 @@ async function main(): Promise<boolean> {
   const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '');
   const name = path.join(RESULTS, `${stamp}-${local ? 'local' : 'prod'}-${players}`);
   const recordsFile = `${name}.records.ndjson`;
+  const logFile = `${name}.artillery.log`;
   let loaderLagP99Ms = 0;
 
   function readRecords(): PlayerRecord[] {
@@ -46,6 +47,11 @@ async function main(): Promise<boolean> {
   }
 
   function startPlayers(code: string): Promise<PlayerRecord[]> {
+    // Artillery bundles the processor to CommonJS in this folder, and this package is "module".
+    const bundle = path.join(import.meta.dirname, 'src/dist');
+    mkdirSync(bundle, { recursive: true });
+    writeFileSync(path.join(bundle, 'package.json'), '{ "type": "commonjs" }\n');
+    const log = openSync(logFile, 'w');
     const args = [`--package=${ARTILLERY}`, 'dlx', 'artillery', 'run', '--quiet'];
     // Its own process group, so that Ctrl+C leaves it to us: the game has to be ended first.
     const artillery = spawn(
@@ -53,7 +59,7 @@ async function main(): Promise<boolean> {
       [...args, '--output', `${name}.artillery.json`, 'scenario.yml'],
       {
         cwd: import.meta.dirname,
-        stdio: ['ignore', 'ignore', 'inherit'],
+        stdio: ['ignore', log, log],
         env: {
           ...process.env,
           ARTILLERY_DISABLE_TELEMETRY: 'true',
@@ -71,7 +77,10 @@ async function main(): Promise<boolean> {
       artillery.on('error', reject);
       artillery.on('exit', (exitCode) => {
         if (exitCode === 0) resolve(readRecords());
-        else reject(new Error(`Artillery stopped with exit code ${exitCode}`));
+        else {
+          const said = readFileSync(logFile, 'utf8').trim().split('\n').slice(-15).join('\n');
+          reject(new Error(`Artillery stopped with exit code ${exitCode}:\n${said}`));
+        }
       });
     });
   }

@@ -6,7 +6,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 export const RESULTS = path.join(ROOT, 'results');
 /** Written by local.sh. */
 const LOCAL_ENV = path.join(ROOT, '.env.local');
-export const LOCAL = 'http://localhost:8080';
+export const LOCAL = 'http://127.0.0.1:8080';
 
 export const isLocal = (target: string): boolean =>
   ['localhost', '127.0.0.1'].includes(new URL(target).hostname);
