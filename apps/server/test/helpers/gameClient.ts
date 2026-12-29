@@ -82,16 +82,20 @@ export async function connect(socket: Socket): Promise<void> {
   });
 }
 
-const options = (headers: Record<string, string>) => ({
+const options = (headers: Record<string, string>, auth: object = {}) => ({
   transports: ['websocket'],
-  auth: { v: 1 },
+  auth: { v: 1, ...auth },
   reconnection: false,
   forceNew: true,
   extraHeaders: { 'x-forwarded-for': randomIp(), ...headers },
 });
 
-export async function playerOn(instance: Instance, ip = randomIp()): Promise<TestClient> {
-  const socket = io(`${instance.url}/play`, options({ 'x-forwarded-for': ip }));
+export async function playerOn(
+  instance: Instance,
+  ip = randomIp(),
+  auth: { bypass?: string } = {},
+): Promise<TestClient> {
+  const socket = io(`${instance.url}/play`, options({ 'x-forwarded-for': ip }, auth));
   const client = new TestClient(socket);
   await connect(socket);
   return client;

@@ -86,6 +86,13 @@ describe('loadConfig', () => {
     });
   });
 
+  it('has no rate-limit bypass unless a long enough token is set', () => {
+    const load = (token: string) => loadConfig({ ...valid, RATE_LIMIT_BYPASS_TOKEN: token });
+    expect(load('')).toMatchObject({ rateLimitBypassToken: undefined });
+    expect(() => load('x'.repeat(15))).toThrow(/RATE_LIMIT_BYPASS_TOKEN/);
+    expect(load('x'.repeat(16))).toMatchObject({ rateLimitBypassToken: 'x'.repeat(16) });
+  });
+
   it('links to APP_URL, or to the first allowed origin', () => {
     expect(loadConfig({ ...valid, APP_URL: 'https://a.test/' }).appUrl).toBe('https://a.test');
     const two = { ...valid, CORS_ORIGIN: 'https://b.test/,https://c.test', APP_URL: '' };

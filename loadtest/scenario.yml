@@ -1,0 +1,12 @@
+# One call of play() per player. The host, the questions and the metrics are in run.ts.
+config:
+  target: '{{ $env.LOADTEST_TARGET }}'
+  processor: ./src/processor.ts
+  phases:
+    - name: join
+      duration: '{{ $env.LOADTEST_JOIN_SEC }}'
+      arrivalCount: '{{ $env.LOADTEST_PLAYERS }}'
+scenarios:
+  - name: player
+    flow:
+      - function: play

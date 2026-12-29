@@ -19,6 +19,7 @@ export async function startInstance(opts: {
   jobTiming?: JobTiming;
   /** Saves games for real and sends the reports with this. */
   mailer?: Mailer;
+  env?: NodeJS.ProcessEnv;
 }): Promise<{
   url: string;
   io: Server;
@@ -36,6 +37,7 @@ export async function startInstance(opts: {
     CORS_ORIGIN: 'http://localhost:5173',
     JWT_ACCESS_SECRET: 'x'.repeat(32),
     TRUST_PROXY: '1',
+    ...opts.env,
   });
   const group = opts.group ?? `test-${opts.instanceId}-${process.pid}`;
   const backend = createBackend({

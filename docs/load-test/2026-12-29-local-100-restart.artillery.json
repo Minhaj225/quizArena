@@ -1,0 +1,763 @@
+{
+  "aggregate": {
+    "period": 1798559040000,
+    "counters": {
+      "vusers.created_by_name.player": 100,
+      "vusers.created": 100,
+      "vusers.failed": 0,
+      "vusers.completed": 100
+    },
+    "rates": {},
+    "firstCounterAt": 1798558875085,
+    "firstHistogramAt": 1798558886120,
+    "lastCounterAt": 1798559042744,
+    "lastHistogramAt": 1798559042744,
+    "firstMetricAt": 1798558875085,
+    "lastMetricAt": 1798559042744,
+    "summaries": {
+      "answer_ack_ms": {
+        "min": 0.5,
+        "max": 861.4,
+        "count": 1000,
+        "mean": 5.7,
+        "p50": 1.4,
+        "median": 1.4,
+        "p75": 1.7,
+        "p90": 2,
+        "p95": 2.2,
+        "p99": 51.9,
+        "p999": 820.7
+      },
+      "vusers.session_length": {
+        "min": 162706.8,
+        "max": 167630.9,
+        "count": 100,
+        "mean": 165172,
+        "p50": 164448.1,
+        "median": 164448.1,
+        "p75": 167770.3,
+        "p90": 167770.3,
+        "p95": 167770.3,
+        "p99": 167770.3,
+        "p999": 167770.3
+      }
+    },
+    "histograms": {
+      "answer_ack_ms": {
+        "min": 0.5,
+        "max": 861.4,
+        "count": 1000,
+        "mean": 5.7,
+        "p50": 1.4,
+        "median": 1.4,
+        "p75": 1.7,
+        "p90": 2,
+        "p95": 2.2,
+        "p99": 51.9,
+        "p999": 820.7
+      },
+      "vusers.session_length": {
+        "min": 162706.8,
+        "max": 167630.9,
+        "count": 100,
+        "mean": 165172,
+        "p50": 164448.1,
+        "median": 164448.1,
+        "p75": 167770.3,
+        "p90": 167770.3,
+        "p95": 167770.3,
+        "p99": 167770.3,
+        "p999": 167770.3
+      }
+    }
+  },
+  "intermediate": [
+    {
+      "period": "1798558870000",
+      "counters": {
+        "vusers.created_by_name.player": 99,
+        "vusers.created": 99
+      },
+      "rates": {},
+      "firstCounterAt": 1798558875085,
+      "lastCounterAt": 1798558879984,
+      "firstMetricAt": 1798558875085,
+      "lastMetricAt": 1798558879984,
+      "summaries": {},
+      "histograms": {}
+    },
+    {
+      "period": "1798558880000",
+      "counters": {
+        "vusers.created_by_name.player": 1,
+        "vusers.created": 1
+      },
+      "rates": {},
+      "firstCounterAt": 1798558880034,
+      "firstHistogramAt": 1798558886120,
+      "lastCounterAt": 1798558880034,
+      "lastHistogramAt": 1798558889957,
+      "firstMetricAt": 1798558880034,
+      "lastMetricAt": 1798558889957,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.8,
+          "max": 8.2,
+          "count": 50,
+          "mean": 1.5,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.4,
+          "p90": 1.6,
+          "p95": 1.8,
+          "p99": 2.9,
+          "p999": 2.9
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.8,
+          "max": 8.2,
+          "count": 50,
+          "mean": 1.5,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.4,
+          "p90": 1.6,
+          "p95": 1.8,
+          "p99": 2.9,
+          "p999": 2.9
+        }
+      }
+    },
+    {
+      "period": "1798558890000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558890015,
+      "lastHistogramAt": 1798558893055,
+      "firstMetricAt": 1798558890015,
+      "lastMetricAt": 1798558893055,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 2,
+          "count": 50,
+          "mean": 1.3,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.4,
+          "p90": 1.6,
+          "p95": 1.7,
+          "p99": 1.8,
+          "p999": 1.8
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 2,
+          "count": 50,
+          "mean": 1.3,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.4,
+          "p90": 1.6,
+          "p95": 1.7,
+          "p99": 1.8,
+          "p999": 1.8
+        }
+      }
+    },
+    {
+      "period": "1798558900000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558902319,
+      "lastHistogramAt": 1798558908975,
+      "firstMetricAt": 1798558902319,
+      "lastMetricAt": 1798558908975,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.7,
+          "max": 8.6,
+          "count": 100,
+          "mean": 1.4,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.6,
+          "p90": 1.9,
+          "p95": 2,
+          "p99": 2.3,
+          "p999": 2.3
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.7,
+          "max": 8.6,
+          "count": 100,
+          "mean": 1.4,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.6,
+          "p90": 1.9,
+          "p95": 2,
+          "p99": 2.3,
+          "p999": 2.3
+        }
+      }
+    },
+    {
+      "period": "1798558910000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558918272,
+      "lastHistogramAt": 1798558919815,
+      "firstMetricAt": 1798558918272,
+      "lastMetricAt": 1798558919815,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 1,
+          "max": 8.7,
+          "count": 17,
+          "mean": 2.6,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.8,
+          "p90": 7.3,
+          "p95": 8.1,
+          "p99": 8.1,
+          "p999": 8.1
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 1,
+          "max": 8.7,
+          "count": 17,
+          "mean": 2.6,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.8,
+          "p90": 7.3,
+          "p95": 8.1,
+          "p99": 8.1,
+          "p999": 8.1
+        }
+      }
+    },
+    {
+      "period": "1798558920000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558920028,
+      "lastHistogramAt": 1798558925161,
+      "firstMetricAt": 1798558920028,
+      "lastMetricAt": 1798558925161,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.5,
+          "max": 861.4,
+          "count": 83,
+          "mean": 51.3,
+          "p50": 1.7,
+          "median": 1.7,
+          "p75": 2.1,
+          "p90": 102.5,
+          "p95": 194.4,
+          "p99": 820.7,
+          "p999": 820.7
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.5,
+          "max": 861.4,
+          "count": 83,
+          "mean": 51.3,
+          "p50": 1.7,
+          "median": 1.7,
+          "p75": 2.1,
+          "p90": 102.5,
+          "p95": 194.4,
+          "p99": 820.7,
+          "p999": 820.7
+        }
+      }
+    },
+    {
+      "period": "1798558930000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558934462,
+      "lastHistogramAt": 1798558939988,
+      "firstMetricAt": 1798558934462,
+      "lastMetricAt": 1798558939988,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.7,
+          "max": 9.2,
+          "count": 80,
+          "mean": 1.7,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.7,
+          "p90": 2.2,
+          "p95": 2.5,
+          "p99": 8.4,
+          "p999": 8.4
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.7,
+          "max": 9.2,
+          "count": 80,
+          "mean": 1.7,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.7,
+          "p90": 2.2,
+          "p95": 2.5,
+          "p99": 8.4,
+          "p999": 8.4
+        }
+      }
+    },
+    {
+      "period": "1798558940000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558940053,
+      "lastHistogramAt": 1798558941301,
+      "firstMetricAt": 1798558940053,
+      "lastMetricAt": 1798558941301,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.9,
+          "max": 2.2,
+          "count": 20,
+          "mean": 1.4,
+          "p50": 1.2,
+          "median": 1.2,
+          "p75": 1.5,
+          "p90": 1.9,
+          "p95": 2.1,
+          "p99": 2.1,
+          "p999": 2.1
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.9,
+          "max": 2.2,
+          "count": 20,
+          "mean": 1.4,
+          "p50": 1.2,
+          "median": 1.2,
+          "p75": 1.5,
+          "p90": 1.9,
+          "p95": 2.1,
+          "p99": 2.1,
+          "p999": 2.1
+        }
+      }
+    },
+    {
+      "period": "1798558950000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558950424,
+      "lastHistogramAt": 1798558957269,
+      "firstMetricAt": 1798558950424,
+      "lastMetricAt": 1798558957269,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.7,
+          "max": 9.6,
+          "count": 100,
+          "mean": 1.6,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.5,
+          "p90": 2,
+          "p95": 2.2,
+          "p99": 8.4,
+          "p999": 8.4
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.7,
+          "max": 9.6,
+          "count": 100,
+          "mean": 1.6,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.5,
+          "p90": 2,
+          "p95": 2.2,
+          "p99": 8.4,
+          "p999": 8.4
+        }
+      }
+    },
+    {
+      "period": "1798558960000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558966591,
+      "lastHistogramAt": 1798558969894,
+      "firstMetricAt": 1798558966591,
+      "lastMetricAt": 1798558969894,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.8,
+          "max": 2.1,
+          "count": 49,
+          "mean": 1.5,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.7,
+          "p90": 1.8,
+          "p95": 1.9,
+          "p99": 2.1,
+          "p999": 2.1
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.8,
+          "max": 2.1,
+          "count": 49,
+          "mean": 1.5,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.7,
+          "p90": 1.8,
+          "p95": 1.9,
+          "p99": 2.1,
+          "p999": 2.1
+        }
+      }
+    },
+    {
+      "period": "1798558970000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558970059,
+      "lastHistogramAt": 1798558973385,
+      "firstMetricAt": 1798558970059,
+      "lastMetricAt": 1798558973385,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 2.2,
+          "count": 51,
+          "mean": 1.5,
+          "p50": 1.5,
+          "median": 1.5,
+          "p75": 1.7,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2.1,
+          "p999": 2.1
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 2.2,
+          "count": 51,
+          "mean": 1.5,
+          "p50": 1.5,
+          "median": 1.5,
+          "p75": 1.7,
+          "p90": 2,
+          "p95": 2,
+          "p99": 2.1,
+          "p999": 2.1
+        }
+      }
+    },
+    {
+      "period": "1798558980000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558982571,
+      "lastHistogramAt": 1798558989283,
+      "firstMetricAt": 1798558982571,
+      "lastMetricAt": 1798558989283,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 9.8,
+          "count": 100,
+          "mean": 1.7,
+          "p50": 1.7,
+          "median": 1.7,
+          "p75": 1.9,
+          "p90": 2.1,
+          "p95": 2.2,
+          "p99": 9.1,
+          "p999": 9.1
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 9.8,
+          "count": 100,
+          "mean": 1.7,
+          "p50": 1.7,
+          "median": 1.7,
+          "p75": 1.9,
+          "p90": 2.1,
+          "p95": 2.2,
+          "p99": 9.1,
+          "p999": 9.1
+        }
+      }
+    },
+    {
+      "period": "1798558990000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798558998567,
+      "lastHistogramAt": 1798558999994,
+      "firstMetricAt": 1798558998567,
+      "lastMetricAt": 1798558999994,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 1.2,
+          "max": 7.4,
+          "count": 21,
+          "mean": 1.6,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.4,
+          "p90": 1.5,
+          "p95": 1.6,
+          "p99": 1.6,
+          "p999": 1.6
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 1.2,
+          "max": 7.4,
+          "count": 21,
+          "mean": 1.6,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.4,
+          "p90": 1.5,
+          "p95": 1.6,
+          "p99": 1.6,
+          "p999": 1.6
+        }
+      }
+    },
+    {
+      "period": "1798559000000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798559000005,
+      "lastHistogramAt": 1798559005399,
+      "firstMetricAt": 1798559000005,
+      "lastMetricAt": 1798559005399,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 8.8,
+          "count": 79,
+          "mean": 1.4,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.6,
+          "p90": 1.8,
+          "p95": 1.9,
+          "p99": 2,
+          "p999": 2
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.6,
+          "max": 8.8,
+          "count": 79,
+          "mean": 1.4,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.6,
+          "p90": 1.8,
+          "p95": 1.9,
+          "p99": 2,
+          "p999": 2
+        }
+      }
+    },
+    {
+      "period": "1798559010000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798559014573,
+      "lastHistogramAt": 1798559019976,
+      "firstMetricAt": 1798559014573,
+      "lastMetricAt": 1798559019976,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.8,
+          "max": 8.1,
+          "count": 82,
+          "mean": 1.5,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.5,
+          "p90": 1.7,
+          "p95": 2,
+          "p99": 2.2,
+          "p999": 2.2
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.8,
+          "max": 8.1,
+          "count": 82,
+          "mean": 1.5,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.5,
+          "p90": 1.7,
+          "p95": 2,
+          "p99": 2.2,
+          "p999": 2.2
+        }
+      }
+    },
+    {
+      "period": "1798559020000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798559020087,
+      "lastHistogramAt": 1798559021304,
+      "firstMetricAt": 1798559020087,
+      "lastMetricAt": 1798559021304,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.9,
+          "max": 2,
+          "count": 18,
+          "mean": 1.3,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.4,
+          "p90": 1.6,
+          "p95": 1.9,
+          "p99": 1.9,
+          "p999": 1.9
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.9,
+          "max": 2,
+          "count": 18,
+          "mean": 1.3,
+          "p50": 1.3,
+          "median": 1.3,
+          "p75": 1.4,
+          "p90": 1.6,
+          "p95": 1.9,
+          "p99": 1.9,
+          "p999": 1.9
+        }
+      }
+    },
+    {
+      "period": "1798559030000",
+      "counters": {},
+      "rates": {},
+      "firstHistogramAt": 1798559030638,
+      "lastHistogramAt": 1798559037637,
+      "firstMetricAt": 1798559030638,
+      "lastMetricAt": 1798559037637,
+      "summaries": {
+        "answer_ack_ms": {
+          "min": 0.9,
+          "max": 7.5,
+          "count": 100,
+          "mean": 1.5,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.6,
+          "p90": 1.9,
+          "p95": 2,
+          "p99": 2.2,
+          "p999": 2.2
+        }
+      },
+      "histograms": {
+        "answer_ack_ms": {
+          "min": 0.9,
+          "max": 7.5,
+          "count": 100,
+          "mean": 1.5,
+          "p50": 1.4,
+          "median": 1.4,
+          "p75": 1.6,
+          "p90": 1.9,
+          "p95": 2,
+          "p99": 2.2,
+          "p999": 2.2
+        }
+      }
+    },
+    {
+      "period": "1798559040000",
+      "counters": {
+        "vusers.failed": 0,
+        "vusers.completed": 100
+      },
+      "rates": {},
+      "firstCounterAt": 1798559042716,
+      "firstHistogramAt": 1798559042716,
+      "lastCounterAt": 1798559042744,
+      "lastHistogramAt": 1798559042744,
+      "firstMetricAt": 1798559042716,
+      "lastMetricAt": 1798559042744,
+      "summaries": {
+        "vusers.session_length": {
+          "min": 162706.8,
+          "max": 167630.9,
+          "count": 100,
+          "mean": 165172,
+          "p50": 164448.1,
+          "median": 164448.1,
+          "p75": 167770.3,
+          "p90": 167770.3,
+          "p95": 167770.3,
+          "p99": 167770.3,
+          "p999": 167770.3
+        }
+      },
+      "histograms": {
+        "vusers.session_length": {
+          "min": 162706.8,
+          "max": 167630.9,
+          "count": 100,
+          "mean": 165172,
+          "p50": 164448.1,
+          "median": 164448.1,
+          "p75": 167770.3,
+          "p90": 167770.3,
+          "p95": 167770.3,
+          "p99": 167770.3,
+          "p999": 167770.3
+        }
+      }
+    }
+  ]
+}

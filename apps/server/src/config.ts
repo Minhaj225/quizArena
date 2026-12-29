@@ -24,6 +24,8 @@ export type Config = {
   /** Without it, emails are logged instead of sent. */
   resendApiKey: string | undefined;
   emailFrom: string | undefined;
+  /** Clients that send it may join without the limit per IP. Only set during a load test. */
+  rateLimitBypassToken: string | undefined;
 };
 
 export class ConfigError extends Error {}
@@ -61,6 +63,7 @@ const EnvSchema = z
     APP_URL: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
     EMAIL_FROM: z.string().optional(),
+    RATE_LIMIT_BYPASS_TOKEN: z.string().min(16, 'must have at least 16 characters').optional(),
   })
   .refine((env) => env.NODE_ENV !== 'production' || env.METRICS_TOKEN, {
     path: ['METRICS_TOKEN'],
@@ -109,5 +112,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     appUrl: (e.APP_URL ?? corsOrigins[0] ?? '').replace(/\/+$/, ''),
     resendApiKey: e.RESEND_API_KEY,
     emailFrom: e.EMAIL_FROM,
+    rateLimitBypassToken: e.RATE_LIMIT_BYPASS_TOKEN,
   };
 }

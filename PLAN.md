@@ -1,6 +1,6 @@
 # QuizArena — Project Plan
 
-> Status: **APPROVED 2026-12-19.** All decisions D1–D22 approved in chat on 2026-12-19 (D10 with the interim-hostname amendment). Phase 1 in progress.
+> Status: **APPROVED 2026-12-19.** All decisions D1–D22 approved in chat on 2026-12-19 (D10 with the interim-hostname amendment). Phases 1–4 are live on the own domain; Phase 5 is built (2026-12-29). Open: the [ME] items of Phase 5.
 >
 > Written 2026-12-19. Prices and versions were checked on that date (sources inline).
 
@@ -13,7 +13,7 @@
 | Build window | 2026-12-19 → **2026-12-29** (10 days, ~6 h/day ≈ 60 h of your time) |
 | Audience | 10–20 real users (friends/classmates). 500 players only as a **synthetic load test** |
 | AWS account | Created **2026-12-19**, Free plan, **new sign-up experience** (AWS Builder ID, one project, region fixed to **Mumbai `ap-south-1`**). Free plan ends **~2027-06-19** (6 months) or earlier if credits run out |
-| Domain | You will buy a cheap domain **before the real-user session (Day 9–10)**. Until then: API at `<eip-with-dashes>.sslip.io`, frontend at `*.vercel.app` (see D10 interim). Placeholder used everywhere: `example.com` → `app.example.com`, `api.example.com` |
+| Domain | **Live since 2026-12-29:** site `https://quizarena.minhajps.dev`, API `https://quizarena-api.minhajps.dev`. Before that: sslip.io + `*.vercel.app` (D10 interim). Placeholder in both documents: `example.com` → `app.example.com`, `api.example.com` |
 | GitHub | Public repo, created later. Placeholder `<gh-user>/quizarena` |
 | Budget | ≤ $25/month; expected **≈ $5–6/month** (see DEPLOYMENT.md §0) |
 | ML / LLM features | None |
@@ -134,9 +134,10 @@ quizarena/
 │  ├─ docker-compose.prod.yml
 │  ├─ Caddyfile
 │  ├─ redis.conf
-│  └─ scripts/      deploy.sh, rollback.sh, server-setup.sh
-├─ loadtest/        Artillery scenarios + processor
-├─ e2e/             Playwright tests (multi-context)
+│  └─ scripts/      deploy.sh, rollback.sh
+├─ loadtest/        Artillery scenario + processor, scripted host, verifier, local production stack
+├─ e2e/             Playwright test of a full game, with axe
+├─ docs/            plans, raw load-test results, screenshots
 ├─ docker-compose.yml   local dev: Redis + MongoDB only (app runs on host)
 ├─ .github/workflows/   ci.yml, release.yml
 ├─ PLAN.md · DEPLOYMENT.md · README.md
@@ -356,9 +357,9 @@ BullMQ ignores a second `add` with the same jobId while the job exists, so doubl
 
 Free subdomains don't help: `vercel.app` and `duckdns.org` are both on the Public Suffix List, so each subdomain counts as its own site.
 
-**Interim, until the domain is bought (approved 2026-12-19):** API at `<eip-with-dashes>.sslip.io` (free wildcard DNS that maps the name to the IP; Caddy gets a normal Let's Encrypt certificate for it), frontend at the Vercel production URL. Cookies use `SameSite=None; Secure` (env `COOKIE_SAMESITE=none`). Known limits during this period: host login fails in Safari/iOS (third-party cookies blocked), Resend can only email your own address. Players are unaffected (no cookies). Everything that differs is env/config (`COOKIE_SAMESITE`, `CORS_ORIGIN`, `API_DOMAIN`, `VITE_*`), so switching is a config change, not a code change. If sslip.io ever fails to issue a certificate (shared rate limits), fall back to a free DuckDNS subdomain.
+**Interim, until the domain was bought (approved 2026-12-19, over since 2026-12-29; still the option for someone without a domain, DEPLOYMENT.md §5.0):** API at `<eip-with-dashes>.sslip.io` (free wildcard DNS that maps the name to the IP; Caddy gets a normal Let's Encrypt certificate for it), frontend at the Vercel production URL. Cookies use `SameSite=None; Secure` (env `COOKIE_SAMESITE=none`). Known limits during this period: host login fails in Safari/iOS (third-party cookies blocked), Resend can only email your own address. Players are unaffected (no cookies). Everything that differs is env/config (`COOKIE_SAMESITE`, `CORS_ORIGIN`, `API_DOMAIN`, `VITE_*`), so switching is a config change, not a code change. If sslip.io ever fails to issue a certificate (shared rate limits), fall back to a free DuckDNS subdomain.
 
-**Final: (c)** — you'll buy a domain before the real-user session. Cookies are host-only on `api.example.com` (no `Domain` attribute → not sent to other subdomains), `SameSite=Lax`. CORS on the server: `origin: https://app.example.com` (exact match, from env), `credentials: true`, methods `GET,POST,PATCH,DELETE`. Socket.io gets the same `cors` options. Vercel preview deployments (`*.vercel.app`) **cannot** log in — that's acceptable; previews are for UI review and the e2e test runs against local servers in CI.
+**Final: (c)** — live since 2026-12-29 on `minhajps.dev`; login in Safari/iPhone checked. Cookies are host-only on `api.example.com` (no `Domain` attribute → not sent to other subdomains), `SameSite=Lax`. CORS on the server: `origin: https://app.example.com` (exact match, from env), `credentials: true`, methods `GET,POST,PATCH,DELETE`. Socket.io gets the same `cors` options. Vercel preview deployments (`*.vercel.app`) **cannot** log in — that's acceptable; previews are for UI review and the e2e test runs against local servers in CI.
 
 ### D11. Sticky sessions vs WebSocket-only transport — APPROVED 2026-12-19
 
@@ -410,7 +411,7 @@ Player pages never touch RTK Query except `GET /api/rooms/:code` (room exists / 
 
 | Trigger | Workflow | Steps |
 |---|---|---|
-| Pull request | `ci.yml` | install (pnpm cache) → lint → typecheck → unit + integration tests (Redis + Mongo service containers) with coverage gate → build web + server → Playwright e2e (server + web started locally in the job) |
+| Pull request | `ci.yml` | install (pnpm cache) → lint → typecheck → unit + integration tests (Redis + Mongo service containers) with coverage gate → build web + server. A second job next to it: Playwright e2e (server + web started locally in the job) |
 | Push to `main` | `ci.yml` (same) then `release.yml` | build `linux/arm64` image on `ubuntu-24.04-arm` → push to ECR as `:<git-sha>` (**tags immutable**, no `latest`) using the GitHub OIDC role |
 | Vercel | Vercel Git integration | preview per PR, production on `main` |
 | Deploy backend | **manual, by you** | `ssh quizarena` → `./deploy.sh <git-sha>` → rolling restart (server-1, wait healthy, server-2) |
@@ -427,7 +428,7 @@ No automatic deploy to EC2 on purpose: you want to do and explain every producti
 | REST | Supertest + real Mongo + Redis | auth (register, login, refresh rotation, reuse detection), quiz CRUD + ownership, CSV |
 | Socket integration | `socket.io-client` against **two in-process server instances sharing one Redis** | host on instance A, players on instance B: full game, late answer rejected, duplicate answer scored once, rejoin restores score, kill instance A mid-question → game completes |
 | E2E | Playwright, 4 browser contexts (host, projector, 2 players) | create quiz → start → both players answer → reveal → podium → results page. Runs in CI on every PR |
-| Load | Artillery 2 + `artillery-engine-socketio-v3` | see below |
+| Load | Artillery 2 with a TypeScript processor | see below |
 
 **Load test (honest measurement):**
 - Scenario: 1 scripted host + **500 virtual players** join one game, 10 questions, each player answers after a random 1–8 s delay.
@@ -439,6 +440,15 @@ No automatic deploy to EC2 on purpose: you want to do and explain every producti
 - Where it runs: (1) locally against `docker-compose.prod.yml` on your laptop (no cost, fast iteration); (2) from your laptop against production once, on a quiet day, ≤ 10 minutes. Both results are reported with instance size (t4g.small, 2 vCPU/2 GB, 2 replicas) and the client location (laptop in India on home broadband → Mumbai). Network data per run ≈ tens of MB — inside the free 100 GB/month internet egress.
 - If 500 doesn't hold on t4g.small, we report the highest level that does, and what saturated. No invented numbers.
 - **Replica-restart test:** during a 100-player run, `docker compose restart server-1`; pass = game finishes, no player loses score, zero accepted-after-close answers (checked by a post-game verifier script that compares every stored `receivedAt` with `endsAt`).
+
+**Amendments approved 2026-12-29:**
+- No `artillery-engine-socketio-v3`: it is deprecated and brings Artillery 1.7 along. Artillery 2 starts one processor function per player, which uses `socket.io-client` like the web app.
+- Artillery is not a dependency (400 MB on every install): `run.ts` starts a pinned version with `pnpm dlx`.
+- Percentiles come from the raw samples (nearest rank). Artillery's own ones are approximate; its JSON is kept as an attachment.
+- The verifier reads Redis through a server container, read-only and without token hashes, until one hour after the game.
+- One extra "latecomer" answers every question just after its end and must be refused. It is not one of the 500.
+- The bypass token travels in the socket handshake, not in a header (Caddy logs headers), and lifts only the limit on joins.
+- The load test needs the address of the site too (`ORIGIN`), because the API accepts writes only from there.
 
 ### D18. Server OS — APPROVED 2026-12-19
 
@@ -607,15 +617,15 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 1 — Walking skeleton, deployed (Days 1–3: Sat 19 – Mon 21 Dec)
 
-- [ ] [ME] DEPLOYMENT.md §1: MFA on your sign-in, confirm region Mumbai, budgets ($1 and $25, credits excluded), Free Tier alerts.
-- [ ] [ME] Install Node 24 + pnpm on Fedora; confirm Docker Engine works (`docker run hello-world`).
-- [ ] [CLAUDE] Monorepo scaffold (pnpm workspaces, TS 6 strict, ESLint flat config, Prettier, Husky + lint-staged), `docker-compose.yml` for local Redis + Mongo.
-- [ ] [CLAUDE] `packages/shared`: protocol version, `time:sync` contract, env schema.
-- [ ] [CLAUDE] `apps/server`: Express 5, pino, `/health`, `/ready`, Socket.io with Redis adapter, `time:sync` handler, graceful shutdown, `INSTANCE_ID` in every response header (`X-Instance`) so you can see the load balancer working.
-- [ ] [CLAUDE] `apps/web`: Vite + React + Tailwind + RTK store; a page that connects over WSS and shows round-trip time and which instance answered.
-- [ ] [CLAUDE] Dockerfile, `infra/` (compose prod, Caddyfile, redis.conf, deploy/rollback scripts), `ci.yml`, `release.yml`.
-- [ ] [ME] Create GitHub repo, push. DEPLOYMENT.md §2 (ECR + OIDC role) → first image in ECR.
-- [ ] [ME] DEPLOYMENT.md §3–§8: EC2, server setup, DNS + Caddy HTTPS, Atlas, first deploy, Vercel + custom domain.
+- [x] [ME] DEPLOYMENT.md §1: MFA on your sign-in, confirm region Mumbai, budgets ($1 and $25, credits excluded), Free Tier alerts.
+- [x] [ME] Install Node 24 + pnpm on Fedora; confirm Docker Engine works (`docker run hello-world`).
+- [x] [CLAUDE] Monorepo scaffold (pnpm workspaces, TS 6 strict, ESLint flat config, Prettier, Husky + lint-staged), `docker-compose.yml` for local Redis + Mongo.
+- [x] [CLAUDE] `packages/shared`: protocol version, `time:sync` contract, env schema.
+- [x] [CLAUDE] `apps/server`: Express 5, pino, `/health`, `/ready`, Socket.io with Redis adapter, `time:sync` handler, graceful shutdown, `INSTANCE_ID` in every response header (`X-Instance`) so you can see the load balancer working.
+- [x] [CLAUDE] `apps/web`: Vite + React + Tailwind + RTK store; a page that connects over WSS and shows round-trip time and which instance answered.
+- [x] [CLAUDE] Dockerfile, `infra/` (compose prod, Caddyfile, redis.conf, deploy/rollback scripts), `ci.yml`, `release.yml`.
+- [x] [ME] Create GitHub repo, push. DEPLOYMENT.md §2 (ECR + OIDC role) → first image in ECR.
+- [x] [ME] DEPLOYMENT.md §3–§8: EC2, server setup, DNS + Caddy HTTPS, Atlas, first deploy, Vercel + custom domain.
 
 **Acceptance:** `https://<eip-with-dashes>.sslip.io/health` returns 200 with a valid Let's Encrypt cert; the Vercel production URL shows a WSS round trip to production and alternates `server-1`/`server-2` across reloads; CI green on `main`; image in ECR tagged with the commit SHA.
 **Demo:** open the site on your phone over mobile data → round trip works → `docker compose stop server-1` on EC2 → page reconnects to `server-2` → `docker compose start server-1`.
@@ -625,8 +635,8 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 - [x] [CLAUDE] User + RefreshToken models; register/login/refresh/logout/me; rotation + reuse detection; Supertest suite.
 - [x] [CLAUDE] Quiz model + CRUD + duplicate + publish validation; ownership checks; tests.
 - [x] [CLAUDE] Web: auth pages, RTK Query base query with refresh mutex, protected routes, dashboard, editor (all question types, up/down reorder, autosave, publish errors).
-- [ ] [ME] Resend: sign up, create an API key (sends to your own address until the domain is verified).
-- [ ] [ME] Deploy the new tag (DEPLOYMENT.md §9) — your first rolling update.
+- [x] [ME] Resend: sign up, create an API key (sends to your own address until the domain is verified).
+- [x] [ME] Deploy the new tag (DEPLOYMENT.md §9) — your first rolling update.
 
 **Acceptance:** register → create a 5-question quiz with all three types → publish → reload → still logged in (refresh works) in Chrome and Firefox (Safari/iPhone after the domain switch); server tests ≥ 70% so far.
 **Demo:** build a quiz from scratch on the live site.
@@ -648,7 +658,7 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 - [x] [CLAUDE] `persist-game` job, GameSession/PlayerResult, analytics (accuracy, avg response, hardest question), results page, CSV stream, `email-report` via Resend, podium animation.
 - [x] [CLAUDE] `/metrics` endpoint.
-- [ ] [ME] Deploy; run a game; receive the email; download CSV.
+- [x] [ME] Deploy; run a game; receive the email; download CSV.
 
 **Amendment approved 2026-12-23:** the page fetches the CSV and then saves it, instead of linking to the API. With site and API on unrelated domains, Firefox keeps the login cookie separate per site, so a link would arrive logged out; it would also fail once the access token has expired.
 
@@ -656,12 +666,12 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ### Phase 5 — Prove it and ship (Day 10: Mon 28 Dec, buffer Tue 29 Dec)
 
-- [ ] [CLAUDE] Playwright e2e (host + projector + 2 players) in CI with axe checks.
-- [ ] [CLAUDE] Artillery scenario + processor (metrics 1–3), answer-window verifier script.
-- [ ] [ME] Run load test locally, then once against production (DEPLOYMENT.md §11); run the replica-restart test; record numbers.
-- [ ] [ME] **Buy the domain and switch** (DEPLOYMENT.md §5.1, §8.2, §6b, env `COOKIE_SAMESITE=lax`) — at the latest on Day 9, before the real session. Then check login in Safari/iPhone.
+- [x] [CLAUDE] Playwright e2e (host + projector + 2 players) in CI with axe checks.
+- [x] [CLAUDE] Artillery scenario + processor (metrics 1–3), answer-window verifier script.
+- [ ] [ME] Run the load test once against production (DEPLOYMENT.md §11), and the replica-restart test; record numbers. Local runs of both are done: `docs/load-test/`.
+- [x] [ME] **Buy the domain and switch** (DEPLOYMENT.md §5.1, §8.2, §6b, env `COOKIE_SAMESITE=lax`) — at the latest on Day 9, before the real session. Then check login in Safari/iPhone.
 - [ ] [ME] Real session with 10–20 people; collect 2–3 quotes/feedback.
-- [ ] [CLAUDE] README with measured results, architecture diagram, demo GIF instructions; fill resume bullets with **your** measured numbers.
+- [x] [CLAUDE] README with measured results, architecture diagram, demo GIF instructions; fill resume bullets with **your** measured numbers.
 - [ ] [ME] Record the 60-second demo GIF.
 
 **Acceptance:** CI runs e2e green; README "Measured results" filled with real numbers and the test setup; site live.
@@ -684,14 +694,14 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 | `ACCESS_TOKEN_TTL` / `REFRESH_TOKEN_TTL` | server | `15m` / `7d` | same |
 | `CORS_ORIGIN` | server | `http://localhost:5173` | `https://app.example.com` |
 | `COOKIE_SECURE` | server | `false` | `true` |
-| `COOKIE_SAMESITE` | server | `lax` | `none` while on sslip.io + vercel.app; `lax` once on your own domain |
+| `COOKIE_SAMESITE` | server | `lax` | `lax`; `none` only without your own domain (sslip.io + vercel.app) |
 | `APP_URL` | server (email links) | `http://localhost:5173` | `https://app.example.com` |
 | `RESEND_API_KEY` | server | optional (emails not sent when empty) | from Resend |
 | `EMAIL_FROM` | server | required once `RESEND_API_KEY` is set | `QuizArena <reports@example.com>` |
 | `METRICS_TOKEN` | server | `dev` | `openssl rand -hex 24` |
 | `LOG_LEVEL` | server | `debug` | `info` |
 | `TRUST_PROXY` | server | `0` | `1` (Caddy in front → real client IP for rate limits) |
-| `RATE_LIMIT_BYPASS_TOKEN` | server | empty | **empty**, set only during a load test (500 sockets from one laptop IP would otherwise hit the per-IP join limit), removed right after |
+| `RATE_LIMIT_BYPASS_TOKEN` | server | empty | at least 16 characters, or **empty**: set only during a load test (500 sockets from one laptop IP would otherwise hit the per-IP join limit), removed right after |
 | `GIT_SHA` | image (build arg, not secret) | `dev` | commit SHA, shown by `/health` so you can confirm what's deployed |
 | `IMAGE_TAG` | compose | – | git SHA being deployed |
 | `ECR_REGISTRY` | compose | – | `<account-id>.dkr.ecr.ap-south-1.amazonaws.com` |
@@ -763,10 +773,12 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ## 10. Draft resume bullets (fill `[ ]` only with measured numbers)
 
+Open: **[N]** players of the real session (30 Dec), and concurrent players, **[X]** and **[Y]** from the **production** run. Don't put the local numbers of the README there: this sentence says "on a 2-vCPU/2 GB instance".
+
 - Built **QuizArena**, a real-time multiplayer quiz platform (**React, Redux Toolkit, Node.js/Express, TypeScript, Socket.io, Redis, BullMQ, MongoDB**) used by **[N]** players in live sessions; deployed on **AWS EC2 (Graviton) with Docker Compose, Caddy and ECR**, CI/CD via GitHub Actions with OIDC (no stored AWS keys).
 - Scaled WebSocket traffic horizontally across **2 Node replicas** using the **Socket.io Redis adapter**; load-tested **[N] concurrent players** in one game with **p95 answer-ack latency of [X] ms** and **[Y] ms** question-broadcast skew on a 2-vCPU/2 GB instance.
-- Made game logic **server-authoritative and idempotent**: atomic **Redis Lua** scripts enforce answer windows on a single clock and de-duplicate retries; **BullMQ** delayed jobs drive question timers so a game **survives a replica restart mid-question with zero lost scores** (verified by automated test).
-- Implemented secure host auth with **short-lived JWT + rotating refresh tokens with reuse detection** in httpOnly cookies, shared **zod** contracts between client and server, and **[X]%** server test coverage with a **Playwright** multi-browser e2e test of a full game in CI.
+- Made game logic **server-authoritative and idempotent**: atomic **Redis Lua** scripts enforce answer windows on a single clock and de-duplicate retries; **BullMQ** delayed jobs drive question timers so a game **survives a replica restart mid-question with zero lost scores** (verified by automated test and in a 100-player game).
+- Implemented secure host auth with **short-lived JWT + rotating refresh tokens with reuse detection** in httpOnly cookies, shared **zod** contracts between client and server, and **98%** server line coverage (measured 2026-12-29: 98.22%) with a **Playwright** e2e test of a full game on four screens in CI.
 
 ---
 

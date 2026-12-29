@@ -9,6 +9,7 @@ import type { GameService } from '../game/gameService.js';
 import { createRateLimit } from '../http/middleware/rateLimit.js';
 import type { Logger } from '../logger.js';
 import type { Metrics } from '../metrics.js';
+import { sameSecret } from '../secret.js';
 import type { HostSocketData } from './broadcaster.js';
 import { clientIp } from './clientIp.js';
 import { registerHost } from './handlers/host.js';
@@ -54,6 +55,13 @@ function checkProtocol(socket: Socket, next: (err?: Error) => void): void {
   next(matches ? undefined : new Error(ErrorCode.PROTOCOL_MISMATCH));
 }
 
+/** 500 simulated players come from one address, where a classroom has far fewer. */
+function mayBypassLimits(socket: Socket, token: string | undefined): boolean {
+  if (!token) return false;
+  const auth = HandshakeAuthSchema.safeParse(socket.handshake.auth);
+  return auth.success && sameSecret(auth.data.bypass ?? '', token);
+}
+
 export function registerNamespaces(
   io: Server,
   deps: {
@@ -75,7 +83,8 @@ export function registerNamespaces(
     logger.debug({ socketId: socket.id }, 'player socket connected');
     registerTimeSync(socket, timeSync);
     const ip = clientIp(socket.handshake, config.trustProxy);
-    registerPlayer(socket, { service, joinsPerIp, ip, logger, onAnswer });
+    const skipJoinLimit = mayBypassLimits(socket, config.rateLimitBypassToken);
+    registerPlayer(socket, { service, joinsPerIp, ip, skipJoinLimit, logger, onAnswer });
   });
 
   const host = io.of(NAMESPACES.host);
