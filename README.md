@@ -107,7 +107,7 @@ servers and databases shared one laptop, so there was no network in between.
 | Server         | AMD Ryzen 5 5600H laptop (12 threads, 16 GB), x86-64                    | AWS t4g.small, 2 vCPU Graviton2, 2 GB, Mumbai |
 | Containers     | 2 replicas (450 MiB each), Redis and Caddy with the production settings | the same                                      |
 | MongoDB        | container on the same laptop                                            | Atlas free cluster, Mumbai                    |
-| Players run on | the same laptop                                                         | ⟨fill in: city, connection⟩                   |
+| Players run on | the same laptop                                                         | a laptop in Pala, Kerala, on Wi-Fi            |
 | CPU credits    | –                                                                       | ⟨fill in: before / after⟩                     |
 
 Raw data, production: [summary](docs/load-test/2026-12-29-prod-500.summary.json),
