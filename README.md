@@ -85,31 +85,35 @@ percentile comes from the raw samples. How it works: [loadtest/README.md](loadte
 
 ### 500 players in one game
 
-| Metric                     | Definition                                                               | Local                    | Production |
-| -------------------------- | ------------------------------------------------------------------------ | ------------------------ | ---------- |
-| Players                    | joined / requested; reached the end                                      | 500 / 500; 500           | ⟨fill in⟩  |
-| Answer ack p50 / p95 / p99 | answer sent → acknowledgement received, 5,000 answers                    | 1.133 / 1.964 / 2.196 ms | ⟨fill in⟩  |
-| Reveal fan-out p95         | server time of the reveal → leaderboard received, clocks matched         | 32 ms                    | ⟨fill in⟩  |
-| Question broadcast skew    | first → last player to receive the same question, median / maximum of 10 | 13 / 18 ms               | ⟨fill in⟩  |
-| Refused answers            | answers in time that did not count                                       | 0 of 5,000               | ⟨fill in⟩  |
-| Late answers               | sent 50 ms after the end on purpose; all have to be refused              | 10 of 10 refused         | ⟨fill in⟩  |
-| Disconnects                | connections lost during the game                                         | 0                        | ⟨fill in⟩  |
-| Peak CPU, each replica     | 100% = one core                                                          | 34.3% and 39.4%          | ⟨fill in⟩  |
-| Peak memory, each replica  | limit 450 MiB                                                            | 143.4 and 116.3 MiB      | ⟨fill in⟩  |
+| Metric                     | Definition                                                               | Local                    | Production                    |
+| -------------------------- | ------------------------------------------------------------------------ | ------------------------ | ----------------------------- |
+| Players                    | joined / requested; reached the end                                      | 500 / 500; 500           | 500 / 500; 500                |
+| Answer ack p50 / p95 / p99 | answer sent → acknowledgement received, 5,000 answers                    | 1.133 / 1.964 / 2.196 ms | 43.488 / 120.484 / 189.479 ms |
+| Reveal fan-out p95         | server time of the reveal → leaderboard received, clocks matched         | 32 ms                    | 253.5 ms                      |
+| Question broadcast skew    | first → last player to receive the same question, median / maximum of 10 | 13 / 18 ms               | 27 / 140 ms                   |
+| Refused answers            | answers in time that did not count                                       | 0 of 5,000               | 0 of 5,000                    |
+| Late answers               | sent 50 ms after the end on purpose; all have to be refused              | 10 of 10 refused         | 10 of 10 refused              |
+| Disconnects                | connections lost during the game                                         | 0                        | 0                             |
+| Peak CPU, each replica     | 100% = one core                                                          | 34.3% and 39.4%          | 61.8% and 56.0%               |
+| Peak CPU, Caddy            | all traffic passes through it; 100% = one core                           | 64.3%                    | 84.5%                         |
+| Peak memory, each replica  | limit 450 MiB                                                            | 143.4 and 116.3 MiB      | 113.6 and 149.0 MiB           |
 
 **The local numbers show that the software holds up, not how fast it is over the internet.** Players,
 servers and databases shared one laptop, so there was no network in between.
 
 | Setup          | Local                                                                   | Production                                    |
 | -------------- | ----------------------------------------------------------------------- | --------------------------------------------- |
-| Date, commit   | 2026-12-29, server code of `abf0562`                                    | ⟨fill in⟩                                     |
+| Date, commit   | 2026-12-29, server code of `abf0562`                                    | 2026-12-29, `9a110bc`                         |
 | Server         | AMD Ryzen 5 5600H laptop (12 threads, 16 GB), x86-64                    | AWS t4g.small, 2 vCPU Graviton2, 2 GB, Mumbai |
 | Containers     | 2 replicas (450 MiB each), Redis and Caddy with the production settings | the same                                      |
 | MongoDB        | container on the same laptop                                            | Atlas free cluster, Mumbai                    |
-| Players run on | the same laptop                                                         | ⟨fill in: city, connection⟩                   |
-| CPU credits    | –                                                                       | ⟨fill in: before / after⟩                     |
+| Players run on | the same laptop                                                         | a laptop in Pala, Kerala, on Wi-Fi            |
+| CPU credits    | –                                                                       | 576 before, 576 after (the maximum)           |
 
-Raw data: [summary](docs/load-test/2026-12-29-local-500.summary.json),
+Raw data, production: [summary](docs/load-test/2026-12-29-prod-500.summary.json),
+[Artillery report](docs/load-test/2026-12-29-prod-500.artillery.json),
+[CPU and memory](docs/load-test/2026-12-29-prod-500.stats.txt).
+Local: [summary](docs/load-test/2026-12-29-local-500.summary.json),
 [Artillery report](docs/load-test/2026-12-29-local-500.artillery.json),
 [CPU and memory](docs/load-test/2026-12-29-local-500.stats.txt).
 
@@ -118,20 +122,26 @@ Raw data: [summary](docs/load-test/2026-12-29-local-500.summary.json),
 100 players, 10 questions. `server-1` was restarted while question 3 was being answered. Afterwards a
 script compared every stored answer and score with what the phones had seen.
 
-|                                                                     | Local                               | Production |
-| ------------------------------------------------------------------- | ----------------------------------- | ---------- |
-| Players who reached the end                                         | 100 of 100                          | ⟨fill in⟩  |
-| Connections lost and restored                                       | 50, with 11 answers on the way      | ⟨fill in⟩  |
-| Answer ack p50 / p95 / p99 / maximum, waiting included              | 1.377 / 2.203 / 51.988 / 861.412 ms | ⟨fill in⟩  |
-| Accepted answers that are missing                                   | 0 of 1,000                          | ⟨fill in⟩  |
-| Scores that differ between phone, stored answers, Redis and MongoDB | 0                                   | ⟨fill in⟩  |
-| Answers stored after the end of their question                      | 0                                   | ⟨fill in⟩  |
+|                                                                     | Local                               | Production                                  |
+| ------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------- |
+| Players who reached the end                                         | 100 of 100                          | 100 of 100                                  |
+| Connections lost and restored                                       | 50, with 11 answers on the way      | 50, with 14 answers on the way              |
+| Answer ack p50 / p95 / p99 / maximum, waiting included              | 1.377 / 2.203 / 51.988 / 861.412 ms | 75.277 / 450.583 / 1,263.094 / 3,479.331 ms |
+| Accepted answers that are missing                                   | 0 of 1,000                          | 0 of 1,000                                  |
+| Scores that differ between phone, stored answers, Redis and MongoDB | 0                                   | 0                                           |
+| Answers stored after the end of their question                      | 0                                   | 0                                           |
 
-Raw data: [summary](docs/load-test/2026-12-29-local-100-restart.summary.json),
+Raw data, production: [summary](docs/load-test/2026-12-29-prod-100-restart.summary.json),
+[Artillery report](docs/load-test/2026-12-29-prod-100-restart.artillery.json).
+Local: [summary](docs/load-test/2026-12-29-local-100-restart.summary.json),
 [Artillery report](docs/load-test/2026-12-29-local-100-restart.artillery.json),
 [CPU and memory](docs/load-test/2026-12-29-local-100-restart.stats.txt).
 
-The restart is visible in the slowest answers: those 11 waited for a new connection.
+Locally the restart explains the slowest answers: those 11 waited for a new connection. In production
+the 14 interrupted answers took between 101 and 1,762 ms, but that is not the whole story: the slowest
+answer of all, 3,479 ms, belongs to question 1, before the restart, and so do most of the slow ones.
+The cause was not measured, but AWS did not throttle the server: its CPU credits stayed at the maximum
+of 576. This run shows that nothing is lost; for speed, see the 500-player run.
 
 ### Test coverage and use
 

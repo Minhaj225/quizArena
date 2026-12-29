@@ -1,0 +1,5 @@
+Peak CPU (100% = one core) and memory:
+quizarena-caddy-1                84.5%      76.6 MiB (524 samples)
+quizarena-redis-1                7.7%       36.4 MiB (524 samples)
+quizarena-server-1-1             61.8%      113.6 MiB (524 samples)
+quizarena-server-2-1             56.0%      149.0 MiB (524 samples)

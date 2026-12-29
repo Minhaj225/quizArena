@@ -773,10 +773,10 @@ Legend: **[ME]** = you do it by hand (AWS, Vercel, DNS, accounts). **[CLAUDE]** 
 
 ## 10. Draft resume bullets (fill `[ ]` only with measured numbers)
 
-Open: **[N]** players of the real session (30 Dec), and concurrent players, **[X]** and **[Y]** from the **production** run. Don't put the local numbers of the README there: this sentence says "on a 2-vCPU/2 GB instance".
+Open: **[N]** players of the real session (30 Dec). The load-test numbers are from the **production** run of 2026-12-29 (README, "Measured results"): p95 answer ack 120.484 ms, question-broadcast skew median 27 ms and maximum 140 ms.
 
 - Built **QuizArena**, a real-time multiplayer quiz platform (**React, Redux Toolkit, Node.js/Express, TypeScript, Socket.io, Redis, BullMQ, MongoDB**) used by **[N]** players in live sessions; deployed on **AWS EC2 (Graviton) with Docker Compose, Caddy and ECR**, CI/CD via GitHub Actions with OIDC (no stored AWS keys).
-- Scaled WebSocket traffic horizontally across **2 Node replicas** using the **Socket.io Redis adapter**; load-tested **[N] concurrent players** in one game with **p95 answer-ack latency of [X] ms** and **[Y] ms** question-broadcast skew on a 2-vCPU/2 GB instance.
+- Scaled WebSocket traffic horizontally across **2 Node replicas** using the **Socket.io Redis adapter**; load-tested **500 concurrent players** in one game with **p95 answer-ack latency of 120.5 ms** and **27 ms** median question-broadcast skew on a 2-vCPU/2 GB instance.
 - Made game logic **server-authoritative and idempotent**: atomic **Redis Lua** scripts enforce answer windows on a single clock and de-duplicate retries; **BullMQ** delayed jobs drive question timers so a game **survives a replica restart mid-question with zero lost scores** (verified by automated test and in a 100-player game).
 - Implemented secure host auth with **short-lived JWT + rotating refresh tokens with reuse detection** in httpOnly cookies, shared **zod** contracts between client and server, and **98%** server line coverage (measured 2026-12-29: 98.22%) with a **Playwright** e2e test of a full game on four screens in CI.
 
