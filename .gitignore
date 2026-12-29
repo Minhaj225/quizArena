@@ -15,3 +15,10 @@ test-results/
 loadtest/results/
 
 deploy-history.log
+
+# Generated launch video (uploaded to GitHub as an attachment, not committed)
+brag-output/
+brag-output-*/
+
+# Plans written for AI sessions
+docs/superpowers/

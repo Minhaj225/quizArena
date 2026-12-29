@@ -1,5 +1,22 @@
 # QuizArena
 
+## ▶ Watch it in 23 seconds
+
+<!-- ⬇ DROP brag.mp4 ON THE NEXT LINE ⬇ -->
+
+_QuizArena runs live quizzes for a classroom or a party: the question is on the big screen, and
+everyone answers on their phone with nothing to install. Sound on._
+
+| Time | What you're seeing                                                    |
+| ---- | --------------------------------------------------------------------- |
+| 0:00 | A question fills the big screen, with 6 seconds left to answer        |
+| 0:02 | The big screen and two phones: both players pick an answer            |
+| 0:06 | Time's up: the right answer, the points on each phone, then the top 5 |
+| 0:10 | The last question: what do players need to install? Nothing           |
+| 0:14 | The load test with 500 simulated players: 5,000 answers, 0 lost       |
+| 0:17 | The podium: third, second, first                                      |
+| 0:19 | The name and the address                                              |
+
 Live quizzes for a classroom or a party: the question is on the big screen, everyone answers on
 their phone, and the scores move after every question.
 
