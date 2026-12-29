@@ -126,7 +126,8 @@ describe.concurrent('a load test game', () => {
     ]);
   }, 40_000);
 
-  it('ends the game on the server after Ctrl+C, also on a slow connection', async () => {
+  // Its own `expect`: the global one forgets its test when a concurrent one finishes first.
+  it('ends the game on the server after Ctrl+C, also on a slow connection', async ({ expect }) => {
     const cluster = await startCluster({ delayMs: 60 });
     clusters[5] = cluster;
     const account = await cluster.account();
