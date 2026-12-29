@@ -1,0 +1,53 @@
+{
+  "gameId": "6b33d497fd7aeff0ad301e1e",
+  "target": "http://127.0.0.1:8080",
+  "startedAt": "2026-12-29T15:41:11.632Z",
+  "players": {
+    "requested": 100,
+    "joined": 100,
+    "finished": 100,
+    "disconnects": 50
+  },
+  "ackMs": {
+    "n": 1000,
+    "p50": 1.376604999997653,
+    "p95": 2.20272699999623,
+    "p99": 51.98762500000157,
+    "max": 861.411838
+  },
+  "fanOutMs": {
+    "n": 1000,
+    "p50": 10,
+    "p95": 13,
+    "p99": 15,
+    "max": 15
+  },
+  "skewMs": {
+    "perQuestion": [
+      6,
+      5,
+      5,
+      4,
+      4,
+      4,
+      4,
+      4,
+      4,
+      6
+    ],
+    "median": 4,
+    "max": 6
+  },
+  "timerLateMs": {
+    "median": 58,
+    "max": 61
+  },
+  "answers": {
+    "OK": 1000
+  },
+  "latecomer": {
+    "WINDOW_CLOSED": 10
+  },
+  "loaderLagP99Ms": 1.2066549999999996,
+  "problems": []
+}

@@ -27,7 +27,7 @@ You need Docker, and `pnpm install` in the root of the repo.
 cd loadtest
 ulimit -n 8192            # every player is a socket
 ./local.sh up             # two production containers behind Caddy, on http://127.0.0.1:8080
-pnpm run game:500         # about 4 minutes; Artillery is downloaded the first time
+pnpm run game:500         # about 3½ minutes; Artillery is downloaded the first time
 pnpm run verify -- --game <game id>
 ./local.sh down           # deletes the containers, their data and the secrets
 ```
@@ -46,7 +46,7 @@ pnpm run stats
 
 ```bash
 pnpm run game:100
-./local.sh restart server-1      # second terminal, when the first prints "question 3 shown"
+./local.sh restart server-1      # second terminal, 5 seconds after the first prints "question 3 shown"
 pnpm run verify -- --game <game id>
 ```
 
