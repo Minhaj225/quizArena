@@ -108,7 +108,7 @@ servers and databases shared one laptop, so there was no network in between.
 | Containers     | 2 replicas (450 MiB each), Redis and Caddy with the production settings | the same                                      |
 | MongoDB        | container on the same laptop                                            | Atlas free cluster, Mumbai                    |
 | Players run on | the same laptop                                                         | a laptop in Pala, Kerala, on Wi-Fi            |
-| CPU credits    | –                                                                       | ⟨fill in: before / after⟩                     |
+| CPU credits    | –                                                                       | 576 before, 576 after (the maximum)           |
 
 Raw data, production: [summary](docs/load-test/2026-12-29-prod-500.summary.json),
 [Artillery report](docs/load-test/2026-12-29-prod-500.artillery.json),
@@ -140,7 +140,8 @@ Local: [summary](docs/load-test/2026-12-29-local-100-restart.summary.json),
 Locally the restart explains the slowest answers: those 11 waited for a new connection. In production
 the 14 interrupted answers took between 101 and 1,762 ms, but that is not the whole story: the slowest
 answer of all, 3,479 ms, belongs to question 1, before the restart, and so do most of the slow ones.
-The cause was not measured. This run shows that nothing is lost; for speed, see the 500-player run.
+The cause was not measured, but AWS did not throttle the server: its CPU credits stayed at the maximum
+of 576. This run shows that nothing is lost; for speed, see the 500-player run.
 
 ### Test coverage and use
 
