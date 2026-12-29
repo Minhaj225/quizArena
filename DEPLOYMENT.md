@@ -5,7 +5,7 @@
 >
 > Written 2026-12-19. **Your account uses AWS's new sign-up experience** ([compare](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html)): you sign in with an AWS Builder ID, resources live in a *project*, your project's region is fixed to **Mumbai (`ap-south-1`)**, and there is no root user to manage. **Do not click "Activate advanced features"**: it can't be undone and needs the Paid plan.
 >
-> **Until you buy your domain, follow §5.0 (sslip.io) instead of §5.1 and skip §8.2.**
+> **You need a domain of your own** (from about ₹100 a year). Without one, §5.0 (sslip.io) replaces §5.1 and §8.2, with the limits listed there.
 >
 >  AWS moves buttons around now and then; if a screen looks different, the **field names** usually stay the same. Search the console's top search bar for the service name.
 >
@@ -19,6 +19,8 @@
 - 🟧 **AWS CloudShell** — run in CloudShell in the AWS console. A new account may show *"account verification is in progress"* for up to two days: wait, then **Actions → Delete** the environment and open it again.
 
 Both terminals are bash and look alike. **Check your prompt before pasting.**
+
+On the server, `docker compose`, `./deploy.sh` and `.env` only work in the folder of the stack. A new SSH session starts in your home folder, so run `cd /opt/quizarena` first. The blocks that need it start with that line.
 
 Every step has: **What & why**, **Do it**, **Check it worked**. Steps that cost money are marked 💰 with the approximate monthly cost.
 
@@ -613,15 +615,19 @@ sudo chown ubuntu:ubuntu /opt/quizarena
 
 ## 5. Domain and HTTPS
 
-### 5.0 Before you own a domain: use sslip.io (interim)
+### 5.0 Without a domain: sslip.io (optional)
+
+**With your own domain, go on to §5.1.** QuizArena started on sslip.io and moved to its own domain on 2026-12-29. This section is for someone who has none.
 
 **What & why:** sslip.io is a free DNS service: any name like `13-233-45-67.sslip.io` resolves to `13.233.45.67`. No account, no setup — it's a real hostname, so Caddy can get a real certificate (PLAN.md D10 interim). Your API hostname is your Elastic IP with dots replaced by dashes.
 
-**Do it:** nothing to create. In §5.2 set `API_DOMAIN=<eip-with-dashes>.sslip.io`, `CORS_ORIGIN=https://<your-project>.vercel.app` (the production URL from §8.1. You don't have it yet at §5.2, and the server refuses to start with an empty `CORS_ORIGIN`, so put `https://placeholder.vercel.app` for now; after §8.1 set the real URL and run `docker compose up -d server-1 server-2`), `APP_URL` the same, and `COOKIE_SAMESITE=none`. Wherever this guide says `api.example.com`, use the sslip.io name; skip §5.1 and §8.2 until you buy the domain.
+**What does not work this way:** the site (`vercel.app`) and the API (`sslip.io`) are unrelated domains, so Safari, every browser on an iPhone and Chrome Incognito block the login cookies of hosts. Players need no login and are not affected. Resend can only email your own address.
+
+**Do it:** nothing to create. In §5.2 set `API_DOMAIN=<eip-with-dashes>.sslip.io`, `CORS_ORIGIN=https://<your-project>.vercel.app` (the production URL from §8.1. You don't have it yet at §5.2, and the server refuses to start with an empty `CORS_ORIGIN`, so put `https://placeholder.vercel.app` for now; after §8.1 set the real URL and run `cd /opt/quizarena && docker compose up -d server-1 server-2`), `APP_URL` the same, and `COOKIE_SAMESITE=none`. Wherever this guide says `api.example.com`, use the sslip.io name; skip §5.1 and §8.2.
 
 **Check it worked** 🖥️ **My laptop (Fedora)** `dig +short <eip-with-dashes>.sslip.io` → `<EIP>`.
 
-**Switching to your own domain later** (≈ 1 hour, before the real-user session): do §5.1 (A record `api`) → on the server set `API_DOMAIN=api.example.com`, `CORS_ORIGIN`/`APP_URL=https://app.example.com`, `COOKIE_SAMESITE=lax` → `docker compose up -d` (Caddy gets the new certificate automatically; watch `docker compose logs caddy`) → §8.2 (Vercel domain) → update Vercel env `VITE_API_URL`/`VITE_SOCKET_URL` to `https://api.example.com` and **redeploy** → §6b domain verification in Resend → check login in Safari/iPhone. Hosts will have to log in again once (old cookies belonged to the old hostname).
+**Switching to your own domain later** (≈ 1 hour): do §5.1 (A record `api`) → on the server set `API_DOMAIN=api.example.com`, `CORS_ORIGIN`/`APP_URL=https://app.example.com`, `COOKIE_SAMESITE=lax` → `cd /opt/quizarena && docker compose up -d` (Caddy gets the new certificate automatically; watch `docker compose logs caddy`) → §8.2 (Vercel domain) → update Vercel env `VITE_API_URL`/`VITE_SOCKET_URL` to `https://api.example.com` and **redeploy** → §6b domain verification in Resend → check login in Safari/iPhone. Hosts will have to log in again once (old cookies belonged to the old hostname).
 
 ### 5.1 Point `api.example.com` at the server
 
@@ -678,7 +684,7 @@ ACCESS_TOKEN_TTL=15m
 REFRESH_TOKEN_TTL=7d
 CORS_ORIGIN=https://app.example.com
 COOKIE_SECURE=true
-COOKIE_SAMESITE=none            # 'lax' once on your own domain (§5.0)
+COOKIE_SAMESITE=lax             # 'none' only without your own domain (§5.0)
 APP_URL=https://app.example.com
 RESEND_API_KEY=
 EMAIL_FROM=QuizArena <reports@example.com>
@@ -747,6 +753,7 @@ Now switch to the real certificate:
 
 ☁️ **EC2 server**
 ```bash
+cd /opt/quizarena
 sed -i 's|^\tacme_ca |\t# acme_ca |' Caddyfile      # staging OFF
 docker compose up -d --force-recreate caddy
 docker compose logs caddy | grep -i 'certificate obtained'
@@ -886,7 +893,7 @@ The full Socket.io round trip with `time:sync` is checked from the real frontend
 **Do it** (https://vercel.com, signed in with GitHub):
 1. **Add New… → Project** → **Import** `<gh-user>/quizarena` (grant Vercel access to the repo if asked).
 2. **Framework Preset:** Vite. **Root Directory:** `apps/web` (click **Edit**). Leave build/output defaults (Node.js is pinned to 24.x by `engines` in `apps/web/package.json`, which overrides Vercel's newer default) — `apps/web/vercel.json` in the repo sets the SPA rewrite so deep links like `/play/123456` don't 404.
-3. **Environment Variables** (all environments):
+3. **Environment Variables** (all environments). If Vercel asks for a type, choose **Config**, not **Secret**: they are public addresses and settings, and a secret cannot be read again later to check it:
 
 | Name | Value |
 |---|---|
@@ -924,7 +931,7 @@ curl -si -H 'Origin: https://app.example.com' https://api.example.com/health | g
 curl -si -H 'Origin: https://evil.example.net' https://api.example.com/health | grep -i access-control
 # (no output — other origins get no CORS headers, so browsers block them)
 ```
-4. From Phase 2 on: create an account on the site → `F12` → **Application → Cookies → https://api.example.com** (Firefox: **Storage → Cookies**) shows `access` and `refresh` with **HttpOnly ✓, Secure ✓** and **SameSite None** in the interim setup (§5.0), **Lax** once on your own domain. Reload → still logged in. Then delete only the `access` cookie and reload → still logged in, because the site used `refresh` to get a new one. Check Chrome and Firefox now, and Safari/iPhone only after the domain switch: until then it blocks these cookies and the login page says so.
+4. From Phase 2 on: create an account on the site → `F12` → **Application → Cookies → https://api.example.com** (Firefox: **Storage → Cookies**) shows `access` and `refresh` with **HttpOnly ✓, Secure ✓** and **SameSite Lax** (**None** without your own domain, §5.0). Reload → still logged in. Then delete only the `access` cookie and reload → still logged in, because the site used `refresh` to get a new one. Check Chrome, Firefox and Safari/iPhone. Without your own domain, Safari blocks these cookies and the login page says so.
 
 ---
 
@@ -938,7 +945,7 @@ curl -si -H 'Origin: https://evil.example.net' https://api.example.com/health | 
 ```bash
 cd /opt/quizarena
 grep -cE '^JWT_ACCESS_SECRET=.{32,}' .env     # must print 1
-grep -E '^COOKIE_(SECURE|SAMESITE)=' .env     # COOKIE_SECURE=true and COOKIE_SAMESITE=none (interim) or lax
+grep -E '^COOKIE_(SECURE|SAMESITE)=' .env     # COOKIE_SECURE=true and COOKIE_SAMESITE=lax (none without your own domain)
 ```
 If the first command prints `0`: `openssl rand -base64 48`, then `nano .env` and set `JWT_ACCESS_SECRET=<that value>`. With a missing or short secret the server refuses to start, and `deploy.sh` puts the old version back. Changing the secret later only means every host's page refreshes its session once.
 
@@ -970,6 +977,7 @@ docker compose logs --since 30m server-1 server-2 | grep '<gameId>' | grep 'game
 ```
 To see that phones are spread over both replicas, set `LOG_LEVEL=debug` in `.env`, run `docker compose up -d`, play, then:
 ```bash
+cd /opt/quizarena
 docker compose logs --since 30m server-1 server-2 | grep '"event":"player:join"' | grep -o '"instance":"[^"]*"' | sort | uniq -c
 ```
 Set it back to `info` afterwards: debug logs every event of every phone.
@@ -985,7 +993,7 @@ A game that ended while MongoDB or a replica was down is saved on its own soon a
 **If infra files changed** (compose, Caddyfile, redis.conf — the PR description will say so):
 🖥️ `scp infra/docker-compose.prod.yml quizarena:/opt/quizarena/docker-compose.yml` (and/or the other files), then
 ☁️ `cd /opt/quizarena && docker compose up -d` (recreates only what changed). Caddyfile only: `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
-**If env vars changed:** edit `.env`, then `docker compose up -d` (Compose recreates the containers whose environment changed).
+**If env vars changed:** ☁️ `cd /opt/quizarena`, edit `.env` with `nano .env`, then `docker compose up -d` (Compose recreates the containers whose environment changed).
 
 ### 9.2 Roll back
 
@@ -1020,6 +1028,7 @@ ssh quizarena 'cd /opt/quizarena && docker compose logs -f --no-log-prefix serve
 
 ☁️ **EC2 server**
 ```bash
+cd /opt/quizarena
 docker compose restart server-1          # one replica (its sockets reconnect, to either replica: it is back within a second)
 docker compose stop server-1             # to see failover: sockets move to server-2 …
 docker compose start server-1            # … then bring it back
@@ -1105,17 +1114,26 @@ Optional third alarm (useful before load tests): `CPUCreditBalance` **Lower than
 
 ## 11. Load test day
 
-**Goal:** honestly measure how one 500-player game behaves on this exact setup (PLAN.md D17).
+**Goal:** honestly measure how one 500-player game behaves on this exact setup (PLAN.md D17). What the numbers mean and how the scripts work: `loadtest/README.md`.
 
 ### 11.1 Before you start
 
-- Run it **locally first** (🖥️ `docker compose -f infra/docker-compose.prod.yml` with a local `.env`), fix problems there, and only then run against production — once.
-- Pick a time when nobody is using the site.
-- **Where it runs:** from your laptop (one machine = one clock, which makes broadcast skew measurable). Don't run the load generator on the EC2 instance — it would compete with the server for the same 2 vCPUs and the numbers would be meaningless.
-- **Duration:** one game of 10 questions ≈ 5–6 minutes, max 2 runs.
+- Run it **locally first** and fix problems there. 🖥️ **My laptop (Fedora)**, from the repo root:
+
+```bash
+cd loadtest
+./local.sh up             # this stack on your laptop: two replicas behind Caddy
+pnpm run game:500
+pnpm run verify -- --game <gameId>
+./local.sh down
+```
+- Only then run against production, once. Pick a time when nobody is using the site.
+- **Where it runs:** from your laptop (one machine = one clock, which makes broadcast skew measurable). Don't run the load generator on the EC2 instance — it would compete with the server for the same 2 vCPUs and the numbers would be meaningless. Use a cable or stand close to the router, and close video calls and downloads.
+- **The version you measure must be the one that is live:** `curl -s https://api.example.com/health` shows the SHA of `main`. The bypass token only exists from Phase 5 on, so deploy that first (§9.1).
+- **Duration:** a game of 10 questions with 500 players takes about 3½ minutes, the 100-player one a little less.
 - **Cost:** data transfer for 500 players × 10 questions ≈ tens of MB; inbound traffic is free and outbound is inside the 100 GB/month free allowance → **$0**. CPU in standard mode can't produce surplus-credit charges.
 - **CPU credits:** CloudWatch → EC2 → `CPUCreditBalance` for the instance should be well above 50 before starting. If it's low, the instance gets throttled mid-test and you'd be measuring the throttle. Record the balance before and after.
-- **Rate-limit bypass:** all 500 virtual players come from your one home IP and would hit the per-IP join limit. Temporarily set a bypass token:
+- **Rate-limit bypass:** all 500 virtual players come from your one home IP and would hit the limit of 60 joins a minute. Temporarily set a bypass token. It lifts only that limit, and the replicas log a warning at every start for as long as it is set:
 
 ☁️ **EC2 server**
 ```bash
@@ -1125,42 +1143,64 @@ grep RATE_LIMIT_BYPASS_TOKEN .env      # copy the value for the laptop
 docker compose up -d server-1 server-2
 ```
 
-🖥️ **My laptop (Fedora)** — raise the open-files limit (each virtual player is a socket):
-```bash
-ulimit -n 8192
-```
-
 ### 11.2 Run
 
-🖥️ **My laptop (Fedora)** (in the repo; exact script names are in `loadtest/README.md`)
+🖥️ **My laptop (Fedora)** — from the repo root. The host account must exist: create one for this on the site, because the test game appears under its **Past games**.
 ```bash
 cd loadtest
-export TARGET=https://api.example.com BYPASS_TOKEN=<value> HOST_EMAIL=<host account> HOST_PASSWORD=<...>
-pnpm run game:500       # Artillery: 1 scripted host + 500 players, 10 questions
+ulimit -n 8192                                   # every virtual player is a socket
+export TARGET=https://api.example.com            # the API
+export ORIGIN=https://app.example.com            # the site: the API accepts writes only from there
+export HOST_EMAIL=<host account>
+read -rsp 'Password: ' HOST_PASSWORD; export HOST_PASSWORD; echo
+read -rsp 'Bypass token: ' BYPASS_TOKEN; export BYPASS_TOKEN; echo
+pnpm run game:500                                # 1 scripted host + 500 players, 10 questions
 ```
-In a second terminal, watch the server:
-☁️ **EC2 server** `docker stats`
+In a second terminal, before you start the game: CPU and memory of the containers. 🖥️ **My laptop (Fedora)**, in `loadtest/`:
+```bash
+pnpm run stats -- --ssh quizarena                # Ctrl+C after the game prints the peaks
+```
 
-The run writes `loadtest/results/<date>-prod.json` and prints answer-ack p50/p95/p99, reveal fan-out p95, broadcast skew, errors and disconnects.
+When the game is over, check it against what the server stored (within an hour, then Redis forgets the game):
+```bash
+pnpm run verify -- --game <gameId> --ssh quizarena      # last line starts with PASSED
+```
+
+The run prints answer-ack p50/p95/p99, reveal fan-out p95, broadcast skew, refused answers and disconnects, and writes `loadtest/results/<date>T<time>-prod-500.{summary,recording,artillery}.json`. Lines starting with `PROBLEM` mean that the numbers must not be used as they are. `Ctrl+C` ends the game on the server too.
 
 ### 11.3 Replica-restart test
 
-Run the 100-player scenario (`pnpm run game:100`); when the console prints "question 3 shown", run:
-☁️ **EC2 server** `docker compose restart server-1`
-Then `pnpm run verify -- --game <gameId>` checks: game finished, every player's final score equals the sum of their accepted answers, zero answers with `receivedAt > endsAt`.
+Same terminal and variables:
+```bash
+pnpm run game:100
+```
+When it prints "question 3 shown", count to five, so that the restart hits the answers and not the "Get ready". Then, in the second terminal 🖥️ **My laptop (Fedora)**:
+```bash
+ssh quizarena 'cd /opt/quizarena && docker compose restart server-1'
+```
+Then `pnpm run verify -- --game <gameId> --ssh quizarena` checks: the game finished, every player's final score equals the sum of their stored answers on the phone, in Redis and in MongoDB, no accepted answer is missing, and none was stored after its question ended. The summary must show disconnects above 0; otherwise nobody was connected to `server-1` and the test proved nothing.
 
 ### 11.4 Clean up and record honestly
 
 ☁️ **EC2 server**
 ```bash
+cd /opt/quizarena
 sed -i 's|^RATE_LIMIT_BYPASS_TOKEN=.*|RATE_LIMIT_BYPASS_TOKEN=|' .env
 docker compose up -d server-1 server-2
+docker compose logs --since 2m server-1 server-2 | grep -c RATE_LIMIT_BYPASS_TOKEN     # must print 0
 ```
-Write in the README's "Measured results" table, for each run: date, target (local/prod), **instance t4g.small (2 vCPU Graviton2, 2 GB), 2 replicas, Redis on the same box**, client location (your laptop, city, connection type), players connected / requested, the metrics with their definitions, errors, peak CPU and memory, CPU credit balance before/after. If 500 didn't hold, write the highest level that did and what saturated (CPU? event loop? memory?). Attach the raw Artillery JSON. **Never round up or estimate a number you didn't measure.**
+🖥️ **My laptop (Fedora)**, in `loadtest/`: keep the raw files, and forget the password:
+```bash
+cp results/<date>T<time>-prod-500.{summary,artillery}.json ../docs/load-test/
+unset HOST_PASSWORD BYPASS_TOKEN
+```
+Then fill in the production column of "Measured results" in `README.md`: the values from the summary, the date, your connection (city, Wi-Fi or cable), peak CPU and memory from `stats`, CPU credit balance before and after. The setup is already there: **t4g.small (2 vCPU Graviton2, 2 GB), 2 replicas, Redis on the same box**. If 500 didn't hold, try `pnpm run game --players 300`, write the highest level that did and what saturated (CPU? event loop? memory?). **Never round up or estimate a number you didn't measure.**
 
 ---
 
 ## 12. Troubleshooting top 10
+
+Run `cd /opt/quizarena` first: the ☁️ commands here that use `docker compose` or `.env` only work in that folder. Anywhere else they answer `no configuration file provided: not found`.
 
 **(1) SSH: `Connection timed out`**
 - Cause: almost always your home IP changed and the security group only allows the old one. Check 🖥️ `curl -s https://checkip.amazonaws.com` vs the SSH rule's source.
@@ -1196,7 +1236,7 @@ Write in the README's "Measured results" table, for each run: date, target (loca
 - Console: `blocked by CORS policy: No 'Access-Control-Allow-Origin'` → server `CORS_ORIGIN` must be **exactly** `https://app.example.com` (scheme, no trailing slash). Fix `.env` → `docker compose up -d server-1 server-2`.
 - The same setting guards WebSockets: a page whose origin isn't in `CORS_ORIGIN` (or the API's own hostname) is refused during the handshake, and the `/status` page stays on **Reconnecting…**.
 - `…credentials mode is 'include'… must not be '*'` → origin must be explicit (it is, from env) and `credentials: true`.
-- Login page says **Your browser blocked the sign-in cookie**: the password was right, but the browser did not keep the cookies. In the interim setup (§5.0) that is expected in Safari/iPhone, in Chrome Incognito and wherever third-party cookies are blocked; use Chrome or Firefox in a normal window. If it happens there too, check `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` (`lax` only on your own domain).
+- Login page says **Your browser blocked the sign-in cookie**: the password was right, but the browser did not keep the cookies. On your own domain this should not happen: check that site and API share it, `COOKIE_SECURE=true` and `COOKIE_SAMESITE=lax`. Without your own domain (§5.0) it is expected in Safari/iPhone, in Chrome Incognito and wherever third-party cookies are blocked; use Chrome or Firefox in a normal window. If it happens there too, `COOKIE_SAMESITE` must be `none`.
 - Every login or save answers 403 `Request from an unknown origin`: the page's address isn't in `CORS_ORIGIN`. Vercel **preview** URLs always end up here, by design (PLAN.md D10). Use the production URL.
 - Diagnose with 🖥️ the `curl -si -H 'Origin: …'` commands in §8.3.
 
