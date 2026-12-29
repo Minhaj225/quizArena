@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } 
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { runGame } from './src/host.js';
-import { formatSummary, MAX_PLAYERS, problems, summarise } from './src/metrics.js';
+import { formatSummary, MAX_PLAYERS, notes, problems, summarise } from './src/metrics.js';
 import type { PlayerRecord } from './src/recording.js';
-import { isLocal, LOCAL, RESULTS, settings } from './src/settings.js';
+import { fileStamp, isLocal, RESULTS, settings } from './src/settings.js';
 
 const JOINS_PER_SEC = 20;
 const ARTILLERY = 'artillery@2.0.34';
@@ -30,8 +30,7 @@ async function main(): Promise<boolean> {
   const local = isLocal(target);
 
   mkdirSync(RESULTS, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 19).replaceAll(':', '');
-  const name = path.join(RESULTS, `${stamp}-${local ? 'local' : 'prod'}-${players}`);
+  const name = path.join(RESULTS, `${fileStamp()}-${local ? 'local' : 'prod'}-${players}`);
   const recordsFile = `${name}.records.ndjson`;
   const logFile = `${name}.artillery.log`;
   let loaderLagP99Ms = 0;
@@ -86,7 +85,10 @@ async function main(): Promise<boolean> {
   }
 
   const abort = new AbortController();
-  process.once('SIGINT', () => {
+  // Not `once`: pnpm and tsx pass Ctrl+C on, so it arrives twice, and the second one would end this
+  // process before the game is over on the server.
+  process.on('SIGINT', () => {
+    if (abort.signal.aborted) return;
     console.log('\nending the game …');
     abort.abort();
   });
@@ -103,10 +105,11 @@ async function main(): Promise<boolean> {
   rmSync(recordsFile, { force: true });
   const summary = summarise(recording);
   const found = problems(recording);
+  const noted = notes(recording);
   writeFileSync(`${name}.recording.json`, JSON.stringify(recording));
   writeFileSync(
     `${name}.summary.json`,
-    `${JSON.stringify({ ...summary, problems: found }, null, 2)}\n`,
+    `${JSON.stringify({ ...summary, problems: found, notes: noted }, null, 2)}\n`,
   );
 
   console.log(`\n${formatSummary(summary)}\n`);
@@ -114,8 +117,9 @@ async function main(): Promise<boolean> {
   console.log(
     `Next:  pnpm run verify -- --game ${recording.gameId}${local ? '' : ' --ssh quizarena'}`,
   );
+  for (const note of noted) console.log(`NOTE: ${note}.`);
   for (const problem of found) console.error(`PROBLEM: ${problem}`);
-  if (target === LOCAL && found.length === 0) console.log('No problems.');
+  if (found.length === 0) console.log('No problems.');
   return found.length === 0;
 }
 

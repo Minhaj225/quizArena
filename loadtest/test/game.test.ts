@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { useTestDb } from '../../apps/server/test/helpers/testDb.js';
 import { runGame, type RunOptions } from '../src/host.js';
@@ -96,6 +98,65 @@ describe.concurrent('a load test game', () => {
     const run = runGame(await options(cluster, { bypass: 'wrong', players: 100 }));
     await expect(run).rejects.toThrow(/BYPASS_TOKEN/);
   }, 20_000);
+
+  it('blames a lost connection only for the question it interrupted', async () => {
+    const cluster = await startCluster();
+    clusters[4] = cluster;
+    let asked = 0;
+    const run = await runGame(
+      await options(cluster, {
+        players: 1,
+        log: (line) => {
+          if (line === 'question 1 shown') setTimeout(cluster.dropAll, 3500);
+        },
+        startPlayers: async (code) => [
+          await playPlayer({
+            ...{ target: cluster.url, code, bypass: TOKEN, nickname: 'Slow' },
+            // In time for the first question, too late for the second.
+            answerDelayMs: () => ((asked += 1) === 1 ? 2500 : 5500),
+          }),
+        ],
+      }),
+    );
+    const [slow] = run.players;
+    expect(slow?.disconnects).toBeGreaterThan(0);
+    expect(slow?.answers).toMatchObject([
+      { qIndex: 0, code: 'OK' },
+      { qIndex: 1, code: 'NOT_SENT', interrupted: false },
+    ]);
+  }, 40_000);
+
+  it('ends the game on the server after Ctrl+C, also on a slow connection', async () => {
+    const cluster = await startCluster({ delayMs: 60 });
+    clusters[5] = cluster;
+    const account = await cluster.account();
+    // A process group of its own gets the signal as a whole, as from a terminal.
+    const run = spawn('pnpm', ['run', 'game', '--players', '1'], {
+      cwd: path.join(import.meta.dirname, '..'),
+      detached: true,
+      env: {
+        ...process.env,
+        TARGET: cluster.url,
+        ORIGIN: 'http://localhost:5173',
+        BYPASS_TOKEN: TOKEN,
+        HOST_EMAIL: account.email,
+        HOST_PASSWORD: account.password,
+      },
+    });
+    let output = '';
+    run.stdout.on('data', (data: Buffer) => {
+      const before = output;
+      output += data.toString();
+      if (/code \d{6}/.test(output) && !/code \d{6}/.test(before)) {
+        process.kill(-(run.pid as number), 'SIGINT');
+      }
+    });
+    await new Promise((resolve) => run.on('close', resolve));
+    const gameId = /game (\w{24})/.exec(output)?.[1] ?? '';
+    await expect
+      .poll(() => cluster.store.state(gameId), { timeout: 5000 })
+      .toMatchObject({ phase: 'ENDED' });
+  }, 40_000);
 
   it('ends the game on the server when it is interrupted', async () => {
     const cluster = await startCluster();

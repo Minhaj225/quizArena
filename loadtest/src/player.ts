@@ -48,12 +48,17 @@ export async function playPlayer(opts: {
   const planned = new Set<number>();
   const answering: Promise<void>[] = [];
 
-  async function answer({ qIndex, options, endsAt }: PublicQuestion, waitMs: number) {
+  async function answer(
+    { qIndex, options, endsAt }: PublicQuestion,
+    waitMs: number,
+    cameLate: boolean,
+  ) {
+    const before = connection.disconnects();
     await new Promise((resolve) => setTimeout(resolve, waitMs));
     if (!seat) return;
     // The app locks its buttons at the end of the question.
     if (Date.now() + record.offsetMs > endsAt && !opts.late) {
-      const interrupted = connection.disconnects() > 0;
+      const interrupted = cameLate || connection.disconnects() > before;
       record.answers.push({ qIndex, ackMs: null, code: 'NOT_SENT', interrupted });
       return;
     }
@@ -73,15 +78,16 @@ export async function playPlayer(opts: {
     }
   }
 
-  function plan(question: PublicQuestion): void {
+  /** `cameLate`: the question was only found after a reconnect. */
+  function plan(question: PublicQuestion, cameLate = false): void {
     if (planned.has(question.qIndex)) return;
     planned.add(question.qIndex);
     const at = opts.late ? question.endsAt + LATE_BY_MS : question.startsAt + answerDelayMs();
-    answering.push(answer(question, at - (Date.now() + record.offsetMs)));
+    answering.push(answer(question, at - (Date.now() + record.offsetMs), cameLate));
   }
 
   function take({ phase, question, me }: PlayerSnapshot): void {
-    if (phase === 'QUESTION' && question && me.canAnswer && !me.answer) plan(question);
+    if (phase === 'QUESTION' && question && me.canAnswer && !me.answer) plan(question, true);
     record.finalScore = me.score;
     if (phase === 'ENDED') {
       record.ended = true;

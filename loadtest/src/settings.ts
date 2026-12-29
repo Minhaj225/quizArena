@@ -4,6 +4,8 @@ import { parseEnv } from 'node:util';
 
 const ROOT = path.join(import.meta.dirname, '..');
 export const RESULTS = path.join(ROOT, 'results');
+/** The start of every file name in results/. */
+export const fileStamp = (): string => new Date().toISOString().slice(0, 19).replaceAll(':', '');
 /** Written by local.sh. */
 const LOCAL_ENV = path.join(ROOT, '.env.local');
 export const LOCAL = 'http://127.0.0.1:8080';

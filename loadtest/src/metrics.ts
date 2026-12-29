@@ -23,6 +23,8 @@ export type Summary = {
   /** Planned end → reveal, for every question: how late the server's timers are. */
   timerLateMs: { median: number | null; max: number | null };
   answers: Record<string, number>;
+  /** Accepted, although the connection broke between sending and the ack. */
+  interruptedAnswers: number;
   latecomer: Record<string, number>;
   loaderLagP99Ms: number;
 };
@@ -81,6 +83,7 @@ export function summarise(run: Recording): Summary {
     skewMs: { perQuestion, median: skew.p50, max: skew.max },
     timerLateMs: { median: late.p50, max: late.max },
     answers: count(answers.map(({ code }) => code)),
+    interruptedAnswers: answers.filter((a) => a.interrupted && wasAccepted(a)).length,
     latecomer: count(run.latecomer.answers.map(({ code }) => code)),
     loaderLagP99Ms: run.loaderLagP99Ms,
   };
@@ -110,6 +113,12 @@ export function problems(run: Recording): string[] {
   for (const { qIndex } of run.questions) {
     const missed = steady.filter((p) => !p.shows.some((show) => show.qIndex === qIndex)).length;
     if (missed > 0) found.push(`Question ${qIndex + 1} never reached ${people(missed)}`);
+    const boards = steady.filter((p) => !p.leaderboards.some((l) => l.qIndex === qIndex)).length;
+    if (boards > 0) {
+      found.push(`The leaderboard of question ${qIndex + 1} never reached ${people(boards)}`);
+    }
+    const silent = steady.filter((p) => !p.answers.some((a) => a.qIndex === qIndex)).length;
+    if (silent > 0) found.push(`${people(silent)} did not answer question ${qIndex + 1}`);
   }
   const refused = players
     .flatMap((player) => player.answers)
@@ -122,6 +131,22 @@ export function problems(run: Recording): string[] {
   if (late.some(wasAccepted)) found.push('A late answer was accepted');
   if (late.length < run.questions.length && run.latecomer.disconnects === 0) {
     found.push(`The latecomer tried only ${late.length} of ${run.questions.length} questions`);
+  }
+  return found;
+}
+
+/** What the numbers leave out, because players without a connection miss things. */
+export function notes(run: Recording): string[] {
+  const players = joined(run);
+  const expected = players.length * run.questions.length;
+  const answers = players.flatMap((player) => player.answers).filter(wasAccepted).length;
+  const boards = players.reduce((sum, player) => sum + player.leaderboards.length, 0);
+  const found: string[] = [];
+  if (answers < expected) {
+    found.push(`${answers} of ${expected} answers counted. The latencies leave out the others`);
+  }
+  if (boards < expected) {
+    found.push(`${boards} of ${expected} leaderboards arrived. The fan-out leaves out the others`);
   }
   return found;
 }
@@ -139,7 +164,7 @@ export function formatSummary(summary: Summary): string {
     row('Reveal fan-out', fanOutMs),
     `Question broadcast skew    median ${ms(skewMs.median)}  max ${ms(skewMs.max)}  (${skewMs.perQuestion.length} questions)`,
     `Question timer lateness    median ${ms(timerLateMs.median)}  max ${ms(timerLateMs.max)}`,
-    `Answers                    ${listed(summary.answers) || 'none'}`,
+    `Answers                    ${listed(summary.answers) || 'none'}, ${summary.interruptedAnswers} accepted after a lost connection`,
     `Late answers on purpose    ${listed(summary.latecomer) || 'none'}`,
     `Load generator lag p99     ${ms(summary.loaderLagP99Ms)}`,
   ].join('\n');

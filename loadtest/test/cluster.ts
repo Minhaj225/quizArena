@@ -8,7 +8,7 @@ import type { Logger } from '../../apps/server/src/logger.js';
 export const TOKEN = 'load-test-token-1';
 
 /** Two replicas behind one address, as Caddy does it: each new connection goes to a live one. */
-export async function startCluster() {
+export async function startCluster({ delayMs = 0 } = {}) {
   const group = `test-load-${randomUUID()}`;
   const start = (instanceId: string) =>
     startInstance({
@@ -19,11 +19,20 @@ export async function startCluster() {
   const replicas = await Promise.all([start('one'), start('two')]);
   const live = replicas.map(({ url }) => Number(new URL(url).port));
   let next = 0;
+  const connections = new Set<net.Socket>();
   const proxy = net.createServer((client) => {
     const upstream = net.connect(live[(next += 1) % live.length] as number, '127.0.0.1');
+    connections.add(client);
     const drop = () => [client, upstream].forEach((socket) => socket.destroy());
-    client.on('error', drop).on('close', drop).pipe(upstream);
-    upstream.on('error', drop).on('close', drop).pipe(client);
+    client.on('error', drop).on('close', drop);
+    upstream.on('error', drop).on('close', drop);
+    if (delayMs === 0) {
+      client.pipe(upstream).pipe(client);
+      return;
+    }
+    // Like the way to a server far away.
+    client.on('data', (data) => setTimeout(() => upstream.write(data), delayMs));
+    upstream.on('data', (data) => setTimeout(() => client.write(data), delayMs));
   });
   await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
 
@@ -43,6 +52,11 @@ export async function startCluster() {
       const res = await fetch(`${second.url}/api/auth/register`, { method: 'POST', headers, body });
       if (!res.ok) throw new Error(`register: ${res.status}`);
       return account;
+    },
+    /** Everyone loses the connection, and both replicas stay up. */
+    dropAll: () => {
+      for (const client of connections) client.destroy();
+      connections.clear();
     },
     killFirst: async () => {
       live.shift();

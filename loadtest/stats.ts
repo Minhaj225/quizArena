@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { onServer } from './src/server.js';
+import { fileStamp, RESULTS } from './src/settings.js';
 import { peaks, type Sample } from './src/stats.js';
 
 const { values } = parseArgs({
@@ -30,9 +33,17 @@ child.on('exit', (code) => {
   process.exit(1);
 });
 console.log('Measuring. Press Ctrl+C when the game is over.');
-process.once('SIGINT', () => {
+let done = false;
+// Ctrl+C arrives twice, see run.ts.
+process.on('SIGINT', () => {
+  if (done) return;
+  done = true;
   child.removeAllListeners('exit');
   if (child.pid) process.kill(-child.pid);
-  console.log(`\n${peaks(samples)}`);
+  const table = peaks(samples);
+  const file = path.join(RESULTS, `${fileStamp()}-${values.ssh ? 'prod' : 'local'}.stats.txt`);
+  mkdirSync(RESULTS, { recursive: true });
+  writeFileSync(file, `${table}\n`);
+  console.log(`\n${table}\n\nFile: ${path.relative(process.cwd(), file)}`);
   process.exit(samples.length > 0 ? 0 : 1);
 });

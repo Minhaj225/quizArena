@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSummary, percentile, problems, summarise } from '../src/metrics.js';
+import { formatSummary, notes, percentile, problems, summarise } from '../src/metrics.js';
 import { recording } from './fixture.js';
 
 describe('percentile', () => {
@@ -99,11 +99,44 @@ describe('problems', () => {
     expect(problems(run)).toEqual([expect.stringMatching(/TIMEOUT/)]);
   });
 
+  it('misses a leaderboard and an answer, unless the connection was down', () => {
+    const run = recording();
+    run.players[1]!.leaderboards.pop();
+    expect(problems(run)).toEqual([expect.stringMatching(/leaderboard .*question 2 .*1 player/i)]);
+    run.players[0]!.answers.shift();
+    expect(problems(run)).toContainEqual(expect.stringMatching(/1 player.* answer.*question 1/i));
+    run.players[0]!.disconnects = 1;
+    run.players[1]!.disconnects = 1;
+    expect(problems(run)).toEqual([]);
+  });
+
   it('reports an accepted latecomer, and one that did not try every question', () => {
     const run = recording();
     run.latecomer.answers[0]!.code = 'OK';
     expect(problems(run)).toEqual([expect.stringMatching(/late answer/i)]);
     run.latecomer.answers.shift();
     expect(problems(run)).toEqual([expect.stringMatching(/latecomer/i)]);
+  });
+});
+
+describe('notes', () => {
+  it('has nothing to add to a complete run', () => {
+    expect(notes(recording())).toEqual([]);
+  });
+
+  it('says what the numbers leave out because connections dropped', () => {
+    const run = recording();
+    const player = run.players[1]!;
+    player.disconnects = 1;
+    player.answers.pop();
+    expect(notes(run)).toEqual(['5 of 6 answers counted. The latencies leave out the others']);
+    player.leaderboards.pop();
+    expect(notes(run)).toContain('5 of 6 leaderboards arrived. The fan-out leaves out the others');
+  });
+
+  it('counts the answers that a lost connection interrupted', () => {
+    const run = recording();
+    run.players[0]!.answers[0]!.interrupted = true;
+    expect(summarise(run)).toMatchObject({ interruptedAnswers: 1 });
   });
 });
