@@ -22,7 +22,10 @@ their phone, and the scores move after every question.
 
 **Live:** [quizarena.minhajps.dev](https://quizarena.minhajps.dev)
 
-> ⟨fill in: demo GIF, `docs/images/demo.gif` — see [How to record it](#recording-the-demo-gif)⟩
+
+https://github.com/user-attachments/assets/1cec6877-2a00-4e21-a756-9591877c5a2f
+
+
 
 ## What it does
 
@@ -235,36 +238,3 @@ decisions, with what changed during the build.
 - **Networks that block WebSockets** cannot play. There is no polling fallback, on purpose.
 - **Not built:** images in questions, a practice mode, teams.
 
-## Recording the demo GIF
-
-60 seconds, recorded with OBS (`sudo dnf install obs-studio`) and converted with `ffmpeg`.
-
-| Seconds | What to show                                                                  |
-| ------- | ----------------------------------------------------------------------------- |
-| 0–8     | Create a quiz with three questions (sped up)                                  |
-| 8–15    | Start hosting; the projector shows the code and the QR code                   |
-| 15–25   | Three phones join, next to each other (three narrow browser windows work too) |
-| 25–40   | A question, the answers, the reveal with its bars                             |
-| 40–48   | In a terminal: restart `server-1`. The players reconnect and the game goes on |
-| 48–55   | The podium                                                                    |
-| 55–60   | The results page, the CSV file, the email                                     |
-
-For the restart, use the production stack on your own computer, not the live site:
-
-```bash
-(cd loadtest && ./local.sh up)
-VITE_API_URL=http://localhost:8080 VITE_SOCKET_URL=http://localhost:8080 pnpm --filter web dev
-# the restart, in the terminal that is in the picture:
-cd loadtest && ./local.sh restart server-1
-```
-
-Emails are off there: take the last scene from the live site, or leave the email out. OBS saves to
-`~/Videos`; this makes a GIF of 800 pixels width at 10 frames per second:
-
-```bash
-ffmpeg -i ~/Videos/demo.mkv -vf "fps=10,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" docs/images/demo.gif
-ls -lh docs/images/demo.gif      # must stay below 10 MB, or GitHub does not show it
-```
-
-If it is too large, use `fps=8` and `scale=640:-1`. Then replace the line at the top of this file with
-`![Demo](docs/images/demo.gif)`.
