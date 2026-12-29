@@ -22,11 +22,12 @@ export function registerPlayer(
     service: GameService;
     joinsPerIp: RateLimit;
     ip: string;
+    skipJoinLimit: boolean;
     logger: Logger;
     onAnswer: Metrics['answered'];
   },
 ): void {
-  const { service, joinsPerIp, ip, logger, onAnswer } = deps;
+  const { service, joinsPerIp, ip, skipJoinLimit, logger, onAnswer } = deps;
   // Who is playing is remembered here. A payload cannot claim to be someone else.
   const data = socket.data as PlayerSocketData;
   const answers = new RateLimiterMemory({ points: 5, duration: 1 });
@@ -47,7 +48,7 @@ export function registerPlayer(
   }
 
   on(socket, 'player:join', JoinSchema, logger, async (payload) => {
-    if ((await joinsPerIp.take(ip)) !== null) throw tooMany();
+    if (!skipJoinLimit && (await joinsPerIp.take(ip)) !== null) throw tooMany();
     const seat = await service.join(payload);
     return { ...seat, snapshot: await takeSeat(seat.gameId, seat.playerId) };
   });

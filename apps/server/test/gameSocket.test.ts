@@ -249,6 +249,52 @@ describe('limits', () => {
     const again = await playerOn(server, ip);
     await again.get('player:rejoin', { code, playerId, rejoinToken });
   });
+
+  describe('with a bypass token, for load tests', () => {
+    const TOKEN = 'load-test-token-1';
+    let loaded: typeof server;
+    beforeAll(async () => {
+      loaded = await startInstance({
+        ...{ instanceId: 'loaded', redisUrl: TEST_REDIS_URL, group },
+        env: { RATE_LIMIT_BYPASS_TOKEN: TOKEN },
+      });
+    });
+    afterAll(() => loaded?.close());
+
+    /** How many of 61 joins from one address the limit refuses. */
+    async function refusedJoins(on: typeof server, auth: { bypass?: string }) {
+      const { code } = await game();
+      const player = await playerOn(on, randomIp(), auth);
+      const acks = await Promise.all(
+        Array.from({ length: 61 }, (_, i) =>
+          player.ask('player:join', { code, nickname: `P${i}`, clientMsgId: randomUUID() }),
+        ),
+      );
+      return acks.filter((ack) => !ack.ok && ack.code === 'RATE_LIMITED').length;
+    }
+
+    it('does not limit the joins of clients that have it', async () => {
+      expect(await refusedJoins(loaded, { bypass: TOKEN })).toBe(0);
+    });
+
+    it.each([{}, { bypass: '' }, { bypass: `${TOKEN}x` }])('limits a client with %j', async (a) => {
+      expect(await refusedJoins(loaded, a)).toBe(1);
+    });
+
+    it.each(['', TOKEN])('is off on a server without one, for a client with %j', async (bypass) => {
+      expect(await refusedJoins(server, { bypass })).toBe(1);
+    });
+
+    it('still limits answers', async () => {
+      const { gameId, code } = await game();
+      const ana = await playerOn(loaded, randomIp(), { bypass: TOKEN });
+      await join(ana, code, 'Ana');
+      const acks = await Promise.all(
+        Array.from({ length: 6 }, () => answer(ana, gameId, 0, ['a'])),
+      );
+      expect(acks.filter((ack) => !ack.ok && ack.code === 'RATE_LIMITED')).toHaveLength(1);
+    });
+  });
 });
 
 describe('malformed messages', () => {

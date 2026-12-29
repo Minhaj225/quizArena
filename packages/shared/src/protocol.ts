@@ -39,7 +39,11 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 export type Ack<T> = { ok: true; data: T } | { ok: false; code: ErrorCode; message: string };
 
-export const HandshakeAuthSchema = z.object({ v: z.number().int() });
+export const HandshakeAuthSchema = z.object({
+  v: z.number().int(),
+  /** Lifts the join limit during a load test. Not a header, because proxies log those. */
+  bypass: z.string().max(200).optional(),
+});
 
 // z.number() in zod 4 already rejects NaN and ±Infinity.
 export const TimeSyncRequestSchema = z.object({ t0: z.number() });

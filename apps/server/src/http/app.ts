@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { ErrorCode, type HealthResponse, type ReadyResponse } from '@quizarena/shared';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
@@ -7,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import type { Metrics } from '../metrics.js';
+import { sameSecret } from '../secret.js';
 import { corsOptions } from './cors.js';
 import { HttpError, toHttpError } from './errors.js';
 
@@ -15,10 +15,6 @@ export type ReadinessProbe = { redis: () => Promise<boolean>; mongo: () => Promi
 const PROBE_TIMEOUT_MS = 2000;
 
 const REDACTED = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
-
-const sha256 = (text: string) => createHash('sha256').update(text).digest();
-/** Takes the same time wherever the difference is. Hashed, because the lengths must be equal. */
-const sameSecret = (a: string, b: string) => timingSafeEqual(sha256(a), sha256(b));
 
 /** A probe that throws, or never answers, counts as down. */
 async function check(probe: () => Promise<boolean>): Promise<'ok' | 'down'> {
