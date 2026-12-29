@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { threadId } from 'node:worker_threads';
+import { nicknameOf } from './nickname.js';
 import { playPlayer } from './player.js';
 
 const env = (name: string): string => {
@@ -23,7 +23,7 @@ export async function play(
     target: env('LOADTEST_TARGET'),
     code: env('LOADTEST_CODE'),
     bypass: process.env.LOADTEST_BYPASS ?? '',
-    nickname: `Player ${threadId}-${(players += 1)}`,
+    nickname: nicknameOf((players += 1)),
     // Counts from the last join on: starting up is not part of the measurement.
     onJoined: () => lag.reset(),
     onAck: (ms) => events.emit('histogram', 'answer_ack_ms', ms),
