@@ -40,7 +40,6 @@ export function QuestionList({
               >
                 <button
                   type="button"
-                  aria-label={`Question ${number}: ${title}`}
                   aria-current={selected || undefined}
                   className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 text-left"
                   onClick={() => dispatch({ type: 'selected', id })}

@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - loadtest
+  - e2e
 
 onlyBuiltDependencies:
   - esbuild

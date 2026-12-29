@@ -70,7 +70,8 @@ const patches = (calls: { key: string; body: unknown }[]) =>
   calls.filter((c) => c.key === PATCH).map((c) => c.body as UpdateQuizBody);
 const listed = () =>
   within(screen.getByRole('list', { name: 'Questions' }))
-    .getAllByRole('button', { name: /^Question \d/ })
+    // The name is what is visible, for people who control the page by voice.
+    .getAllByRole('button', { name: /^\d/ })
     .map((b) => b.textContent);
 
 describe('editing', () => {
