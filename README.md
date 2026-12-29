@@ -2,7 +2,7 @@
 
 ## ▶ Watch it in 23 seconds
 
-<!-- ⬇ DROP brag.mp4 ON THE NEXT LINE ⬇ -->
+https://github.com/user-attachments/assets/1cec6877-2a00-4e21-a756-9591877c5a2f
 
 _QuizArena runs live quizzes for a classroom or a party: the question is on the big screen, and
 everyone answers on their phone with nothing to install. Sound on._
@@ -21,11 +21,6 @@ Live quizzes for a classroom or a party: the question is on the big screen, ever
 their phone, and the scores move after every question.
 
 **Live:** [quizarena.minhajps.dev](https://quizarena.minhajps.dev)
-
-
-https://github.com/user-attachments/assets/1cec6877-2a00-4e21-a756-9591877c5a2f
-
-
 
 ## What it does
 
@@ -237,4 +232,3 @@ decisions, with what changed during the build.
   to load has to be tried again by hand.
 - **Networks that block WebSockets** cannot play. There is no polling fallback, on purpose.
 - **Not built:** images in questions, a practice mode, teams.
-
